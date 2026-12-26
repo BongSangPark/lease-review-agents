@@ -6,23 +6,55 @@
 
 **데모**: https://52.79.220.3/lease/ (샘플은 누구나 볼 수 있고, 직접 입력한 계약서는 접속 코드가 필요합니다)
 
-**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [전체 시연 영상(91초)](demo/lease-review-demo-2026-12-26.mp4) · [파일 올리기 영상(61초)](demo/lease-review-upload-demo-2026-12-26.mp4)
+**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [전체 시연 영상(111초)](demo/lease-review-demo-2026-12-26.mp4) · [파일 올리기 영상(81초)](demo/lease-review-upload-demo-2026-12-26.mp4)
 
 ![OpenAI가 미통과 조항을 다시 쓰는 화면](demo/shots/02-평가-미통과-재작성.png)
 
-## 그래프
+## 전체 흐름
+
+파란 테두리는 OpenAI, 주황 테두리는 Claude가 맡은 단계입니다.
 
 ```mermaid
-flowchart LR
-  S[split<br>조항 분리·개인정보 가림] --> R[retrieve<br>BM25 + 임베딩 → RRF]
-  R --> O[review<br>OpenAI 작성]
-  O --> C[evaluate<br>Claude 평가]
-  C -->|전부 통과| P[report]
-  C -->|판정·설명 오류| O
-  C -->|근거 부족| R
-  C -->|3회 실패| H[hold]
-  O -->|모델 오류| H
-  H --> P
+%%{init: {"flowchart": {"nodeSpacing": 34, "rankSpacing": 30, "wrappingWidth": 420, "subGraphTitleMargin": {"top": 4, "bottom": 22}}}}%%
+flowchart TD
+    U([사용자가 계약서를 넣음])
+    U -->|파일 올리기| CODE1{{접속 코드 확인<br>틀리면 거부}}
+    U -->|직접 입력| TXT
+    U -->|샘플 선택| REC[저장된 실행 결과 재생<br>모델 호출 없음]
+
+    subgraph FILE[파일 읽기]
+        PDF[서버에서 글자 추출<br>PDFium]
+        OCR[OpenAI가 글자 옮겨 적기<br>gpt-6.1-terra]
+        PDF --> TIDY[인적사항·서명란 제거<br>주민번호·계좌번호 등 가림]
+        OCR --> TIDY
+    end
+
+    CODE1 -->|글자가 든 PDF| PDF
+    CODE1 -->|사진·스캔 PDF| OCR
+    TIDY --> TXT[입력란에서 사용자가 확인하고 수정]
+    TXT -->|검토 시작| CODE2{{접속 코드 확인<br>틀리면 거부}}
+    CODE2 --> SPLIT
+
+    subgraph GRAPH[LangGraph 검토 그래프]
+        SPLIT[<b>split</b><br>조항 분리·개인정보 가림] --> RET[<b>retrieve</b><br>BM25 + 임베딩 → RRF 상위 4개<br>강행규정 2개는 항상 첨부]
+        LAW[(법령 조문 64개)] -.-> RET
+        RET --> REV[<b>review</b><br>OpenAI가 판정 작성<br>gpt-6.1-terra]
+        REV --> EVAL[<b>evaluate</b><br>코드로 인용 확인 후 Claude가 채점<br>claude-opus-5-6]
+        EVAL -->|판정·설명 오류| REV
+        EVAL -->|근거 부족| RET
+        EVAL -->|3회 실패·모델 오류| HOLD[<b>hold</b><br>남은 조항만 판단 보류]
+        REV -->|모델 오류| HOLD
+        EVAL -->|모두 통과| REP[<b>report</b><br>결과 정리]
+        HOLD --> REP
+    end
+
+    REP --> OUT([조항별 결과: 위법 · 주의 · 적정 · 판단 보류<br>이유, 조문 원문, 바꿔 쓸 문구])
+    REC --> OUT
+
+    classDef openai stroke:#257de0,stroke-width:3px
+    classDef claude stroke:#f47230,stroke-width:3px
+    class OCR,REV openai
+    class EVAL claude
 ```
 
 | 배운 주제 | 코드 |
