@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import documents  # noqa: E402
+from agents import documents, feedback  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -32,6 +32,11 @@ _reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번�
 class ReviewRequest(BaseModel):
     text: str = Field(max_length=20000)
     code: str = Field(default="", max_length=200)
+
+
+class FeedbackRequest(BaseModel):
+    text: str
+    contact: str = ""
 
 
 def _check_code(given: str) -> None:
@@ -121,6 +126,24 @@ async def extract(request: Request) -> dict:
         raise HTTPException(502, "파일을 읽는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
     finally:
         _reading.release()
+
+
+@app.post("/api/feedback")
+def send_feedback(message: FeedbackRequest, request: Request) -> dict:
+    """문의/개선. 접속 코드 없이 누구나 보낼 수 있다."""
+    text, contact = message.text.strip(), message.contact.strip()
+    if not feedback.MIN_CHARS <= len(text) <= feedback.MAX_CHARS or len(contact) > feedback.MAX_CONTACT:
+        raise HTTPException(422, f"내용은 {feedback.MIN_CHARS}자 이상 {feedback.MAX_CHARS:,}자 이하로, 연락처는 {feedback.MAX_CONTACT}자 이하로 적어 주세요.")
+    if not feedback.ready():
+        raise HTTPException(503, "서버에 문의 받는 곳이 설정되지 않았습니다.")
+    try:
+        feedback.send(text, contact, request.headers.get("x-real-ip") or request.client.host)
+    except feedback.TooMany:
+        raise HTTPException(429, "문의가 많아 잠시 받을 수 없습니다. 나중에 다시 보내 주세요.")
+    except Exception as error:  # noqa: BLE001 — 문의 내용과 토큰이 섞일 수 있어 종류만 남긴다
+        log.error("feedback failed: %s", type(error).__name__)
+        raise HTTPException(502, "문의를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.")
+    return {"ok": True}
 
 
 @app.get("/")

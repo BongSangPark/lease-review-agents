@@ -1,6 +1,7 @@
 #!/bin/bash
 # /opt/lease-review/app 에 소스를 올린 뒤 root로 실행한다. 여러 번 실행해도 된다.
 # /etc/lease-review.env 에 OPENAI_API_KEY, ANTHROPIC_API_KEY, DEMO_CODE 가 있어야 한다.
+# 문의/개선을 받으려면 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID 도 넣는다.
 set -euo pipefail
 home=/opt/lease-review
 site=/etc/nginx/sites-available/default
