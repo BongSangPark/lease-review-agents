@@ -218,6 +218,10 @@ async function upload(files){
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "파일을 읽지 못했습니다.");
     $("#text").value = data.text; $("#text").scrollTop = 0;
+    // 이전 계약서의 결과를 새 계약서의 결과로 오해하지 않게 지운다
+    light(null); document.querySelectorAll(".node").forEach(n => n.classList.remove("done"));
+    $("#now").textContent = "읽은 조항을 확인하고 검토를 시작하세요."; $("#source").textContent = "";
+    $("#clauses").innerHTML = `<p class="empty">검토 결과가 조항별로 여기에 표시됩니다.</p>`;
     const over = data.clauses > info.limits.clauses || data.text.length > info.limits.chars;
     note(`조항 ${data.clauses}개를 읽었습니다. ` + (data.by === "model" ? "금액과 날짜가 원본과 같은지 확인하고, " : "원본과 비교하고, ") + "남아 있는 이름과 주소를 지운 뒤 검토를 시작하세요."
       + (over ? ` 한 번에 ${info.limits.clauses}개 조항, ${info.limits.chars.toLocaleString()}자까지 검토하므로 일부를 지워야 합니다.` : ""));
