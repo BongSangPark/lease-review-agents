@@ -1,0 +1,64 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api.index as server
+from agents.graph import build_graph
+from tests.test_graph import GOOD, Evaluator, Index, Reviewer
+
+client = TestClient(server.app)
+BODY = {"text": "1. 전입신고를 하지 않는다.", "code": "open"}
+
+
+@pytest.fixture(autouse=True)
+def code(monkeypatch):
+    monkeypatch.setenv("DEMO_CODE", "open")
+
+
+def use(monkeypatch, graph):
+    monkeypatch.setattr(server, "get_graph", lambda: graph)
+
+
+def test_streams_nodes_to_the_report(monkeypatch):
+    use(monkeypatch, build_graph(Index(), Reviewer(), Evaluator(c1=[GOOD])))
+    response = client.post("/api/review", json=BODY)
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+    assert [e["node"] for e in events] == ["split", "retrieve", "review", "evaluate", "report"]
+    assert events[-1]["report"][0]["verdict"] == "위법"
+
+
+@pytest.mark.parametrize("given", ["", "wrong", "한글"])
+def test_live_review_needs_the_code(monkeypatch, given):
+    monkeypatch.setattr(server, "get_graph", lambda: pytest.fail("모델을 호출하면 안 됩니다"))
+    assert client.post("/api/review", json={**BODY, "code": given}).status_code == 403
+
+
+def test_live_review_is_closed_when_no_code_is_set(monkeypatch):
+    monkeypatch.setenv("DEMO_CODE", "")
+    assert client.post("/api/review", json={**BODY, "code": ""}).status_code == 503
+
+
+@pytest.mark.parametrize("text", ["  ", "가" * 6001])
+def test_bad_contract_is_explained(text):
+    response = client.post("/api/review", json={**BODY, "text": text})
+    assert response.status_code == 422 and isinstance(response.json()["detail"], str)
+
+
+def test_unexpected_error_does_not_leak_details(monkeypatch):
+    class Broken:
+        def stream(self, *args, **kwargs):
+            raise RuntimeError("비밀 계약 내용")
+    use(monkeypatch, Broken())
+    text = client.post("/api/review", json=BODY).text
+    assert "서버 오류" in text and "비밀" not in text
+
+
+def test_samples_do_not_reveal_the_answer_key():
+    data = client.get("/api/samples").json()
+    assert len(data["samples"]) == 3 and "verdict" not in json.dumps(data["samples"])
+
+
+@pytest.mark.parametrize("name", ["none", "..%2Fsamples%2Fsamples", "A"])
+def test_unknown_recording_is_404(name):
+    assert client.get(f"/api/recorded/{name}").status_code == 404

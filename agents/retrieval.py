@@ -14,6 +14,23 @@ ARTICLE = re.compile(r"^(제\d+조(?:의\d+)?)\(([^\n]*?)\)(?=\s)", re.MULTILINE
 ALWAYS = ("주택임대차보호법 제10조", "민법 제652조")
 
 
+# 계약서와 일상에서 쓰는 말 → 법령에서 쓰는 말. 검색어에만 덧붙이고 모델에는 원래 조항을 준다
+TERMS = {
+    "월세": "차임", "임대료": "차임", "집주인": "임대인", "세입자": "임차인", "전입신고": "주민등록 대항력",
+    "수리": "수선 사용 수익 필요한 상태 유지", "고치": "수선 보존 필요한 상태 유지", "고장": "수선 사용 수익 필요한 상태 유지",
+    "올리": "증액", "올린": "증액", "올려": "증액", "인상": "증액", "줄여": "감액 증감", "깎": "감액 증감",
+    "밀리": "연체", "연체": "차임연체 해지", "반전세": "월차임 전환 산정률", "월세로 전환": "월차임 전환 산정률",
+    "해지": "해지 통지", "실제 거주": "실제 거주 갱신거절 손해배상", "빌려": "전대 임차권 양도",
+    "경매": "경매 우선변제 보증금", "세금": "국세 지방세 납세증명서", "체납": "국세 지방세 납세증명서",
+    "사망": "승계 상속", "숨진": "사망 승계 상속", "에어컨": "부속물 매수청구",
+}
+
+
+def expand(query: str) -> str:
+    extra = dict.fromkeys(legal for word, legal in TERMS.items() if word in query and legal not in query)
+    return " ".join([query, *extra])
+
+
 def load_articles(folder: Path) -> list[dict]:
     """조문 하나를 청크 하나로 만든다. id는 "민법 제640조"처럼 사람이 읽을 수 있는 이름."""
     articles = []
@@ -65,6 +82,7 @@ class LawIndex:
         """질의마다 관련 조문 id 목록. 임베딩은 한 번에 요청한다."""
         if not queries:
             return []
+        queries = [expand(q) for q in queries]
         query_vectors = np.asarray(self.embed(queries), dtype=np.float32)
         results = []
         for query, vector in zip(queries, query_vectors, strict=True):

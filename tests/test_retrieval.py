@@ -1,5 +1,5 @@
 from agents.config import DATA
-from agents.retrieval import ALWAYS, LawIndex, load_articles, rrf_fuse, tokens
+from agents.retrieval import ALWAYS, LawIndex, load_articles, expand, rrf_fuse, tokens
 
 ARTICLES = load_articles(DATA / "laws")
 
@@ -40,3 +40,8 @@ def test_empty_query_list_skips_embedding():
     def fail(_):
         raise AssertionError
     assert LawIndex(ARTICLES, [[1.0]] * len(ARTICLES), fail).search([]) == []
+
+
+def test_everyday_words_gain_legal_terms_once():
+    assert expand("월세를 올린다") == "월세를 올린다 차임 증액"
+    assert expand("차임을 지급한다") == "차임을 지급한다"

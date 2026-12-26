@@ -1,0 +1,89 @@
+"""Vercel Python 함수 진입점(FastAPI). 로컬: uvicorn api.index:app"""
+
+import hmac
+import json
+import logging
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
+
+from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
+from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
+from agents.graph import stream_events  # noqa: E402
+from agents.service import contract_text, get_graph  # noqa: E402
+
+log = logging.getLogger(__name__)
+app = FastAPI(title="전월세 계약서 검토")
+
+
+class ReviewRequest(BaseModel):
+    text: str = Field(max_length=20000)
+    code: str = Field(default="", max_length=200)
+
+
+def _read(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/samples")
+def samples() -> dict:
+    return {
+        "models": {"openai": OPENAI_MODEL, "claude": CLAUDE_MODEL},
+        "limits": {"chars": MAX_CHARS, "clauses": MAX_CLAUSES},
+        "samples": [{"id": s["id"], "title": s["title"], "summary": s["summary"], "text": contract_text(s)}
+                    for s in _read(DATA / "samples" / "samples.json")],
+        "articles": {a["id"]: a for a in _read(DATA / "index.json")["articles"]},
+    }
+
+
+@app.get("/api/recorded/{sample_id}")
+def recorded(sample_id: str) -> dict:
+    path = DATA / "recorded" / f"{sample_id}.json"
+    if not re.fullmatch(r"[a-z]+", sample_id) or not path.is_file():
+        raise HTTPException(404, "저장된 결과가 없습니다.")
+    return _read(path)
+
+
+@app.get("/api/eval")
+def evaluation() -> dict:
+    path = DATA / "eval_result.json"
+    if not path.is_file():
+        raise HTTPException(404, "아직 평가 결과가 없습니다.")
+    return _read(path)
+
+
+@app.post("/api/review")
+def review(request: ReviewRequest) -> StreamingResponse:
+    expected = os.getenv("DEMO_CODE", "")
+    if not expected:
+        raise HTTPException(503, "서버에 접속 코드가 설정되지 않아 실시간 검토를 쓸 수 없습니다.")
+    if not hmac.compare_digest(request.code.encode(), expected.encode()):
+        raise HTTPException(403, "접속 코드가 맞지 않습니다.")
+    try:
+        split_clauses(request.text)  # 스트림을 열기 전에 입력 오류를 알려 준다
+    except ContractError as error:
+        raise HTTPException(422, str(error))
+
+    def stream():
+        try:
+            for event in stream_events(get_graph(), request.text):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as error:  # noqa: BLE001 — 계약서 본문이 섞일 수 있어 종류만 남긴다
+            log.error("review stream failed: %s", type(error).__name__)
+            message = {"node": "error", "message": "검토 중 서버 오류가 났습니다. 잠시 후 다시 시도해 주세요."}
+            yield f"data: {json.dumps(message, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/")
+def home() -> FileResponse:
+    return FileResponse(ROOT / "public" / "index.html")
