@@ -1,0 +1,126 @@
+import pytest
+
+from agents.graph import build_graph, check_citations, stream_events
+from agents.retrieval import ALWAYS
+
+GOOD = {"verdict_correct": True, "grounded": True, "citations_relevant": True,
+        "needs_more_evidence": False, "search_query": "", "feedback": "확인"}
+BAD = {**GOOD, "verdict_correct": False, "feedback": "판정이 조문과 다릅니다."}
+MORE = {**GOOD, "needs_more_evidence": True, "search_query": "차임 증액 한도", "feedback": "근거 부족"}
+
+
+class Index:
+    def __init__(self):
+        self.articles = {i: {"id": i, "title": "", "text": i} for i in ("민법 제1조", "민법 제2조", *ALWAYS)}
+        self.calls = []
+
+    def search(self, queries):
+        self.calls.append(queries)
+        return [["민법 제1조"] if len(self.calls) == 1 else ["민법 제2조"] for _ in queries]
+
+
+class Reviewer:
+    def __init__(self, citations=("민법 제1조",)):
+        self.calls, self.citations = [], list(citations)
+
+    def __call__(self, tasks, articles):
+        self.calls.append(tasks)
+        n = len(self.calls)
+        return {t["id"]: {"clause_id": t["id"], "verdict": "위법", "reason": f"{n}회차",
+                          "citations": self.citations, "suggestion": ""} for t in tasks}, [{"model": "o"}]
+
+
+class Evaluator:
+    """조항별로 회차마다 돌려줄 평가를 지정한다."""
+
+    def __init__(self, **plan):
+        self.plan, self.calls = plan, []
+
+    def __call__(self, tasks, articles):
+        self.calls.append([t["id"] for t in tasks])
+        return {t["id"]: self.plan[t["id"]].pop(0) for t in tasks}, [{"model": "c"}]
+
+
+TWO = "1. 첫째 조항\n2. 둘째 조항"
+
+
+def run(reviewer, evaluator, text=TWO):
+    index = Index()
+    return build_graph(index, reviewer, evaluator).invoke({"contract": text}), index
+
+
+def test_all_pass_first_time():
+    reviewer = Reviewer()
+    state, index = run(reviewer, Evaluator(c1=[GOOD], c2=[GOOD]))
+    assert [r["verdict"] for r in state["report"]] == ["위법", "위법"]
+    assert len(reviewer.calls) == 1 and len(index.calls) == 1
+    assert len(state["usage"]) == 2
+
+
+def test_failed_clause_is_rewritten_and_passed_clause_is_untouched():
+    reviewer, evaluator = Reviewer(), Evaluator(c1=[GOOD], c2=[BAD, GOOD])
+    state, index = run(reviewer, evaluator)
+    assert [r["reason"] for r in state["report"]] == ["1회차", "2회차"]
+    assert [t["id"] for t in reviewer.calls[1]] == ["c2"]
+    assert reviewer.calls[1][0]["feedback"] == BAD["feedback"]
+    assert evaluator.calls == [["c1", "c2"], ["c2"]]
+    assert len(index.calls) == 1
+
+
+def test_missing_evidence_searches_again_only_for_that_clause():
+    reviewer = Reviewer()
+    state, index = run(reviewer, Evaluator(c1=[MORE, GOOD], c2=[BAD, GOOD]))
+    assert index.calls[1] == ["차임 증액 한도"]
+    second = {t["id"]: t["evidence"] for t in reviewer.calls[1]}
+    assert second["c1"] == ["민법 제1조", "민법 제2조", *ALWAYS]
+    assert second["c2"] == ["민법 제1조", *ALWAYS]
+    assert all(r["status"] == "통과" for r in state["report"])
+
+
+def test_holds_only_the_clause_that_fails_three_times():
+    state, _ = run(Reviewer(), Evaluator(c1=[GOOD], c2=[BAD, BAD, BAD]))
+    assert [r["status"] for r in state["report"]] == ["통과", "보류"]
+    held = state["report"][1]
+    assert held["verdict"] == "판단 보류" and held["attempts"] == 3 and held["citations"] == []
+
+
+def test_unknown_citation_never_reaches_claude():
+    evaluator = Evaluator()
+    state, _ = run(Reviewer(citations=["민법 제999조"]), evaluator)
+    assert evaluator.calls == []
+    assert all(r["status"] == "보류" for r in state["report"])
+
+
+def test_reviewer_error_holds_everything():
+    def broken(tasks, articles):
+        raise TimeoutError
+    state, _ = run(broken, Evaluator())
+    assert all(r["status"] == "보류" and "작성 모델 오류" in r["reason"] for r in state["report"])
+
+
+def test_evaluator_error_keeps_clauses_already_passed():
+    class Flaky(Evaluator):
+        def __call__(self, tasks, articles):
+            if self.calls:
+                raise TimeoutError
+            return super().__call__(tasks, articles)
+    state, _ = run(Reviewer(), Flaky(c1=[GOOD], c2=[BAD]))
+    assert [r["status"] for r in state["report"]] == ["통과", "보류"]
+
+
+@pytest.mark.parametrize("draft,ok", [
+    (None, False),
+    ({"verdict": "위법", "citations": []}, False),
+    ({"verdict": "적정", "citations": []}, True),
+    ({"verdict": "적정", "citations": ["민법 제2조"]}, False),
+])
+def test_check_citations(draft, ok):
+    assert (check_citations(draft, ["민법 제1조"]) == "") is ok
+
+
+def test_stream_reports_each_node_and_what_comes_next():
+    graph = build_graph(Index(), Reviewer(), Evaluator(c1=[BAD, GOOD], c2=[GOOD]))
+    events = list(stream_events(graph, TWO))
+    assert [(e["node"], e["next"]) for e in events] == [
+        ("split", "retrieve"), ("retrieve", "review"), ("review", "evaluate"), ("evaluate", "review"),
+        ("review", "evaluate"), ("evaluate", "report"), ("report", "end")]
