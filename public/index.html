@@ -28,6 +28,13 @@ h2{font-size:17px;margin:0 0 10px}
 .samples{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .samples button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 11px;cursor:pointer}
 .samples button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+.upload{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:10px}
+.upload button{border:1px solid var(--ink2);background:var(--surface);border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer}
+.upload button:disabled{opacity:.5;cursor:default}
+.upload span{font-size:14px;color:var(--ink2)}
+.upload p{flex-basis:100%;font-size:14px;color:var(--ink2);margin:2px 0 0}
+.read{border-left:3px solid var(--openai);padding:2px 0 2px 12px;margin:0 0 10px;font-size:15px}
+.drop textarea{outline:2px dashed var(--openai);outline-offset:2px}
 textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--surface);line-height:1.7;font-size:15px}
 .meta{display:flex;justify-content:space-between;gap:12px;color:var(--ink2);font-size:14px;margin:6px 0 12px}
 .live label{display:block;font-size:14px;font-weight:700}
@@ -102,6 +109,12 @@ td .chip{font-size:14px;padding:0 7px}
     <form class="sheet" id="form">
       <h2>계약서</h2>
       <div class="samples" id="samples"></div>
+      <div class="upload">
+        <button type="button" id="pick">계약서 파일 올리기</button><span>PDF 1개 또는 사진 5장까지</span>
+        <input id="file" type="file" accept="application/pdf,image/*" multiple hidden>
+        <p>사진과 스캔한 PDF는 글자를 읽기 위해 원본이 OpenAI로 전송됩니다. 이름·주소·주민번호는 가리고 올려 주세요.</p>
+      </div>
+      <p class="read" id="read" role="status" hidden></p>
       <textarea id="text" aria-label="계약서 조항" placeholder="1. 첫 번째 조항&#10;2. 두 번째 조항" spellcheck="false"></textarea>
       <div class="meta"><span id="mode"></span><span id="count"></span></div>
       <div class="live" id="live" hidden>
@@ -150,7 +163,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON = {위법:"✕",주의:"!",적정:"✓","판단 보류":"?"};
 const chip = v => `<span class="chip v-${esc(v)}"><span aria-hidden="true">${ICON[v] ?? "…"}</span>${esc(v)}</span>`;
-let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false;
+let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false;
 
 function tab(name){
   for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.tab === name);
@@ -164,15 +177,58 @@ function refresh(){
   const text = $("#text").value, sample = info.samples.find(s => s.text === text);
   picked = sample ?? null;
   for (const b of $("#samples").children) b.setAttribute("aria-pressed", b.dataset.id === picked?.id);
-  $("#live").hidden = !!picked || !text.trim();
+  $("#live").hidden = !wantsCode && (!!picked || !text.trim());
   $("#mode").textContent = picked ? picked.summary : "";
   $("#count").textContent = `${text.length.toLocaleString()} / ${info.limits.chars.toLocaleString()}자`;
   $("#go").textContent = picked ? "저장된 검토 결과 재생" : "실시간 검토 시작";
 }
 $("#text").oninput = refresh;
-$("#samples").onclick = e => { const s = info.samples.find(s => s.id === e.target.dataset.id); if (s && !running) { $("#text").value = s.text; refresh(); } };
+$("#samples").onclick = e => { const s = info.samples.find(s => s.id === e.target.dataset.id); if (s && !running) { $("#text").value = s.text; wantsCode = false; note(""); fail(""); refresh(); } };
 
 function fail(message){ $("#error").textContent = message; $("#error").hidden = !message; }
+function note(message){ $("#read").textContent = message; $("#read").hidden = !message; }
+
+// 사진은 브라우저에서 줄이고 JPEG로 바꿔 보낸다. 촬영 위치 같은 사진 정보도 이때 빠진다.
+async function shrink(file){
+  let image; try { image = await createImageBitmap(file, {imageOrientation:"from-image"}); }
+  catch { throw new Error(`${file.name}: 이 브라우저에서 열 수 없는 사진입니다. JPG나 PNG로 바꿔 올려 주세요.`); }
+  const ratio = Math.min(1, 2000 / Math.max(image.width, image.height)), canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * ratio); canvas.height = Math.round(image.height * ratio);
+  const c = canvas.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, canvas.width, canvas.height);
+  c.drawImage(image, 0, 0, canvas.width, canvas.height); image.close();
+  return new Promise(ok => canvas.toBlob(ok, "image/jpeg", .85));
+}
+const base64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] ?? ""); r.onerror = no; r.readAsDataURL(blob); });
+const isPdf = f => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+
+function needCode(){
+  if ($("#code").value) return false;
+  wantsCode = true; refresh(); fail("파일을 올리려면 먼저 접속 코드를 입력해 주세요."); $("#code").focus(); return true;
+}
+async function upload(files){
+  files = [...files]; if (!files.length || running || needCode()) return; fail("");
+  if (files.some(f => !isPdf(f) && !f.type.startsWith("image/"))) return fail("PDF나 사진(JPG, PNG) 파일만 올릴 수 있습니다.");
+  if (files.some(isPdf) && files.length > 1) return fail("PDF는 한 번에 하나만 올릴 수 있습니다. 사진과 함께 올릴 수도 없습니다.");
+  if (files.length > info.limits.photos) return fail(`사진은 한 번에 ${info.limits.photos}장까지 올릴 수 있습니다.`);
+  running = true; $("#pick").disabled = $("#go").disabled = true; note("파일에서 조항을 읽는 중입니다. 사진은 30초쯤 걸릴 수 있습니다.");
+  try {
+    const blobs = []; for (const f of files) blobs.push(isPdf(f) ? f : await shrink(f));
+    if (blobs.reduce((n, b) => n + b.size, 0) > info.limits.bytes) throw new Error(`파일은 모두 합쳐 ${info.limits.bytes / 1048576}MB까지 올릴 수 있습니다.`);
+    const res = await fetch("api/extract", {method:"POST", headers:{"content-type":"application/json", "x-demo-code":encodeURIComponent($("#code").value)}, body:JSON.stringify({files: await Promise.all(blobs.map(base64))})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "파일을 읽지 못했습니다.");
+    $("#text").value = data.text; $("#text").scrollTop = 0;
+    const over = data.clauses > info.limits.clauses || data.text.length > info.limits.chars;
+    note(`조항 ${data.clauses}개를 읽었습니다. ` + (data.by === "model" ? "금액과 날짜가 원본과 같은지 확인하고, " : "원본과 비교하고, ") + "남아 있는 이름과 주소를 지운 뒤 검토를 시작하세요."
+      + (over ? ` 한 번에 ${info.limits.clauses}개 조항, ${info.limits.chars.toLocaleString()}자까지 검토하므로 일부를 지워야 합니다.` : ""));
+  } catch (err) { note(""); fail(err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }
+  finally { running = false; $("#pick").disabled = $("#go").disabled = false; $("#file").value = ""; refresh(); }
+}
+$("#pick").onclick = () => { if (!needCode()) { fail(""); $("#file").click(); } };
+$("#file").onchange = e => upload(e.target.files);
+$("#form").ondragover = e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("#form").classList.add("drop"); } };
+$("#form").ondragleave = e => { if (!$("#form").contains(e.relatedTarget)) $("#form").classList.remove("drop"); };
+$("#form").ondrop = e => { if (e.dataTransfer.files.length) { e.preventDefault(); $("#form").classList.remove("drop"); upload(e.dataTransfer.files); } };
 const WORK = {split:"조항을 나누는 중",retrieve:"관련 조문을 찾는 중",review:"OpenAI가 판정을 쓰는 중",evaluate:"Claude가 근거와 대조해 채점하는 중",hold:"합의하지 못한 조항을 보류하는 중",report:"결과를 정리하는 중"};
 
 function light(active, from){
@@ -245,10 +301,10 @@ $("#form").onsubmit = async e => {
   e.preventDefault(); if (running) return; fail("");
   if (!$("#text").value.trim()) return fail("계약서 내용을 입력해 주세요.");
   if (!picked && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 샘플은 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
-  running = true; $("#go").disabled = true; start();
+  running = true; $("#go").disabled = $("#pick").disabled = true; start();
   try { await (picked ? replay(picked.id) : live()); }
   catch (err) { light(null); $("#now").textContent = "검토를 마치지 못했습니다."; fail(err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }
-  finally { running = false; $("#go").disabled = false; }
+  finally { running = false; $("#go").disabled = $("#pick").disabled = false; }
 };
 
 const of = m => `${m.hits}/${m.total}`, wrong = m => m.total - m.hits;

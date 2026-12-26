@@ -6,15 +6,19 @@ import logging
 import os
 import re
 import sys
+import threading
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
+from agents import documents  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -22,11 +26,20 @@ from agents.service import contract_text, get_graph  # noqa: E402
 
 log = logging.getLogger(__name__)
 app = FastAPI(title="전월세 계약서 검토")
+_reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번에 하나씩 읽는다
 
 
 class ReviewRequest(BaseModel):
     text: str = Field(max_length=20000)
     code: str = Field(default="", max_length=200)
+
+
+def _check_code(given: str) -> None:
+    expected = os.getenv("DEMO_CODE", "")
+    if not expected:
+        raise HTTPException(503, "서버에 접속 코드가 설정되지 않아 실시간 검토를 쓸 수 없습니다.")
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(403, "접속 코드가 맞지 않습니다.")
 
 
 def _read(path: Path):
@@ -37,7 +50,7 @@ def _read(path: Path):
 def samples() -> dict:
     return {
         "models": {"openai": OPENAI_MODEL, "claude": CLAUDE_MODEL},
-        "limits": {"chars": MAX_CHARS, "clauses": MAX_CLAUSES},
+        "limits": {"chars": MAX_CHARS, "clauses": MAX_CLAUSES, "bytes": documents.MAX_BYTES, "photos": documents.MAX_PHOTOS},
         "samples": [{"id": s["id"], "title": s["title"], "summary": s["summary"], "text": contract_text(s)}
                     for s in _read(DATA / "samples" / "samples.json")],
         "articles": {a["id"]: a for a in _read(DATA / "index.json")["articles"]},
@@ -63,11 +76,7 @@ def evaluation() -> dict:
 
 @app.post("/api/review")
 def review(request: ReviewRequest) -> StreamingResponse:
-    expected = os.getenv("DEMO_CODE", "")
-    if not expected:
-        raise HTTPException(503, "서버에 접속 코드가 설정되지 않아 실시간 검토를 쓸 수 없습니다.")
-    if not hmac.compare_digest(request.code.encode(), expected.encode()):
-        raise HTTPException(403, "접속 코드가 맞지 않습니다.")
+    _check_code(request.code)
     try:
         split_clauses(request.text)  # 스트림을 열기 전에 입력 오류를 알려 준다
     except ContractError as error:
@@ -83,6 +92,35 @@ def review(request: ReviewRequest) -> StreamingResponse:
             yield f"data: {json.dumps(message, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/extract")
+async def extract(request: Request) -> dict:
+    """PDF나 사진에서 조항을 읽는다. 본문을 받기 전에 접속 코드부터 확인한다."""
+    _check_code(unquote(request.headers.get("x-demo-code", "")))
+    if not _reading.acquire(blocking=False):
+        raise HTTPException(429, "다른 파일을 읽는 중입니다. 잠시 후 다시 시도해 주세요.")
+    try:
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > documents.MAX_BYTES * 1.4:  # base64는 원본보다 약 1.33배 크다
+                raise HTTPException(413, f"파일은 모두 합쳐 {documents.MAX_BYTES // 1024 // 1024}MB까지 올릴 수 있습니다.")
+        try:
+            files = json.loads(body)["files"]
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(422, "요청 형식이 맞지 않습니다.")
+        del body
+        return await run_in_threadpool(lambda: documents.read_contract(documents.decode(files)))
+    except ContractError as error:
+        raise HTTPException(422, str(error))
+    except HTTPException:
+        raise
+    except Exception as error:  # noqa: BLE001 — 계약서 내용이 섞일 수 있어 종류만 남긴다
+        log.error("extract failed: %s", type(error).__name__)
+        raise HTTPException(502, "파일을 읽는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.")
+    finally:
+        _reading.release()
 
 
 @app.get("/")

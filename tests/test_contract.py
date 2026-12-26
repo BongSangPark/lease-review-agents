@@ -62,7 +62,7 @@ def test_split_masks_clause_text():
 @pytest.mark.parametrize("text,message", [
     ("   ", "입력"),
     ("가" * 6001, "6,000자"),
-    ("\n".join(f"{i}. 조항 내용" for i in range(1, 17)), "15개"),
+    ("\n".join(f"{i}. 조항 내용" for i in range(1, 22)), "20개"),
 ])
 def test_rejects_bad_input(text, message):
     with pytest.raises(ContractError, match=message):
