@@ -1,0 +1,16 @@
+{
+  "name": "전월세 계약서 검토",
+  "short_name": "계약서 검토",
+  "description": "전월세 계약서 조항을 법령과 대조해 위법·주의·적정으로 판정합니다. 학습용 PoC이며 법률 자문이 아닙니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f1",
+  "theme_color": "#ffffff",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

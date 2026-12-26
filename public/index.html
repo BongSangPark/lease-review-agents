@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>전월세 계약서 검토</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-title" content="계약서 검토">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 :root{color-scheme:light;--page:#f3f4f1;--surface:#fff;--ink:#191919;--ink2:#5d5f5a;--line:#d9dbd4;--openai:#257de0;--claude:#f47230;
 --bad:#c92f30;--warn:#8a5d00;--good:#00721a;--hold:#5d5f5a;--bad-bg:#fdeceb;--warn-bg:#fdf3dc;--good-bg:#e8f5e9;--hold-bg:#ecede9;--act:#eef4fc}
@@ -20,6 +26,7 @@ nav{display:flex;gap:4px}
 nav button{border:0;background:none;padding:6px 12px;border-radius:6px;cursor:pointer;color:var(--ink2)}
 nav button[aria-selected=true]{background:var(--page);color:var(--ink);font-weight:700}
 .notice{margin-left:auto;color:var(--ink2);font-size:14px}
+.tools{display:flex;gap:8px}
 .ask{border:1px solid var(--ink2);background:var(--surface);border-radius:6px;padding:5px 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
 dialog{width:min(460px,calc(100vw - 32px));border:1px solid var(--line);border-radius:10px;padding:20px;background:var(--surface);color:var(--ink)}
 dialog::backdrop{background:rgb(0 0 0/.45)}
@@ -113,8 +120,18 @@ td .chip{font-size:14px;padding:0 7px}
     <button role="tab" data-tab="eval" aria-selected="false">평가 결과</button>
   </nav>
   <span class="notice">학습용 PoC입니다. 법률 자문이 아닙니다.</span>
-  <button type="button" class="ask" id="ask">문의/개선</button>
+  <div class="tools">
+    <button type="button" class="ask" id="ask">문의/개선</button>
+    <button type="button" class="ask" id="install">앱 설치</button>
+  </div>
 </header>
+<dialog id="how" aria-labelledby="how-title">
+  <form method="dialog">
+    <h2 id="how-title">앱 설치</h2>
+    <p id="how-text"></p>
+    <div class="acts"><button class="go">확인</button></div>
+  </form>
+</dialog>
 <dialog id="feedback" aria-labelledby="fb-title">
   <form id="fb-form">
     <h2 id="fb-title">문의/개선</h2>
@@ -352,6 +369,23 @@ $("#fb-form").onsubmit = async e => {
   } catch (err) { fbShow(false, err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }
   finally { $("#fb-send").disabled = false; $("#fb-send").textContent = "보내기"; }
 };
+
+// 설치 창은 브라우저가 허락할 때만 띄울 수 있다. 아이폰에는 없고, 이미 설치했으면 다시 뜨지 않는다.
+let offer = null;
+const alone = matchMedia("(display-mode: standalone)");
+const installable = () => $("#install").hidden = alone.matches || !!navigator.standalone;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); offer = e; });
+addEventListener("appinstalled", () => { offer = null; $("#install").hidden = true; });
+alone.addEventListener("change", installable); installable();
+$("#install").onclick = () => {
+  if (offer) { const e = offer; offer = null; return e.prompt(); }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  $("#how-text").textContent = ios ? "Safari에서 이 페이지를 열고 공유 버튼을 누른 뒤 ‘홈 화면에 추가’를 고르세요."
+    : /Android/.test(navigator.userAgent) ? "이미 설치했다면 홈 화면이나 앱 목록의 ‘계약서 검토’로 여세요. 아니면 Chrome이나 삼성 인터넷에서 이 페이지를 열고, 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 고르세요."
+    : "이미 설치했다면 바탕화면이나 시작 메뉴의 ‘전월세 계약서 검토’로 여세요. 아니면 Chrome이나 Edge에서 이 페이지를 열고, 주소창 오른쪽의 설치 아이콘을 누르세요.";
+  $("#how").showModal();
+};
+navigator.serviceWorker?.register("sw.js").catch(() => {});
 
 const of = m => `${m.hits}/${m.total}`, wrong = m => m.total - m.hits;
 async function showEval(){
