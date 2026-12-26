@@ -18,7 +18,7 @@ install -m 644 deploy/lease-review.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q lease-review.service
 systemctl restart lease-review.service
-curl --retry 20 --retry-delay 1 --retry-all-errors --fail -sS -o /dev/null http://127.0.0.1:8780/api/samples
+curl --retry 20 --retry-delay 1 --retry-all-errors --fail -s -o /dev/null http://127.0.0.1:8780/api/samples
 
 install -m 644 deploy/nginx-location.conf /etc/nginx/snippets/lease-review.conf
 saved=""
