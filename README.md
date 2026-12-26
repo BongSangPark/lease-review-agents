@@ -1,0 +1,80 @@
+# 전월세 계약서 검토 멀티에이전트 PoC
+
+계약서 조항을 법령과 대조해 `위법 / 주의 / 적정`으로 판정합니다. OpenAI가 판정을 쓰고, Claude가 근거와 대조해 채점합니다. 채점을 통과하지 못한 조항은 다시 쓰거나 조문을 다시 검색하고, 세 번 안에 통과하지 못하면 `판단 보류`로 남깁니다.
+
+> 학습용 PoC입니다. 법률 자문이 아니며, 정답셋도 법률가의 검수를 받지 않았습니다.
+
+![OpenAI가 미통과 조항을 다시 쓰는 화면](demo/shots/02-평가-미통과-재작성.png)
+
+## 그래프
+
+```mermaid
+flowchart LR
+  S[split<br>조항 분리·개인정보 가림] --> R[retrieve<br>BM25 + 임베딩 → RRF]
+  R --> O[review<br>OpenAI 작성]
+  O --> C[evaluate<br>Claude 평가]
+  C -->|전부 통과| P[report]
+  C -->|판정·설명 오류| O
+  C -->|근거 부족| R
+  C -->|3회 실패| H[hold]
+  O -->|모델 오류| H
+  H --> P
+```
+
+| 배운 주제 | 코드 |
+|---|---|
+| LangGraph 노드·분기·반복 | `agents/graph.py` |
+| LangChain 체인, 구조화 출력, 두 모델의 프롬프트 | `agents/models.py` |
+| RAG 검색 (BM25 + 임베딩 + RRF) | `agents/retrieval.py` |
+| 평가 지표 | `agents/scoring.py`, `scripts/run_eval.py` |
+
+- 이미 통과한 조항은 재시도에서 다시 보내지 않습니다.
+- 없는 조문을 인용했는지는 모델에 묻지 않고 코드로 확인합니다.
+- 근거는 주택임대차보호법, 같은 법 시행령, 민법 임대차 절의 조문 64개입니다. 판례는 없습니다.
+
+## 평가 결과
+
+가상 계약서 3부, 24개 조항입니다. 2026-12-26에 검색 사전 추가 전후로 한 번씩 실행했습니다.
+
+| | 사전 추가 전 | 사전 추가 후 (현재) |
+|---|---|---|
+| 기대 조문 검색 | 15/24 | 21/24 |
+| OpenAI 첫 초안 정확도 | 22/24 | 23/24 |
+| 평가 루프 후 정확도 (보류는 오답) | 23/24 | 23/24 |
+| 틀린 판정을 그대로 내보낸 조항 (초안 → 루프 후) | 2 → 0 | 1 → 0 |
+| 보류 | 1 | 1 |
+
+- **루프의 효과**: 현재 버전에서는 정확도가 오르지 않았습니다. 대신 틀린 초안 1개가 확정되지 않고 보류됐습니다. 추가 전 실행에서는 Claude가 빠진 조문을 지적해 재검색한 뒤 1개가 정답으로 바뀌었습니다.
+- **검색 사전의 한계**: 일상어를 법령 용어로 바꾸는 사전은 위 조항들을 보고 만들었습니다. 사전을 고정한 뒤 새로 쓴 질의 12개에서는 전후 모두 10/12로 차이가 없었습니다.
+- **표본의 한계**: 24개 조항을 한 번씩 실행한 값이라 한두 조항 차이는 우연일 수 있습니다.
+- **알려진 약점**: 판정은 맞아도 더 직접적인 조문을 놓칠 때가 있습니다. 묵시적 갱신 후 해지를 막는 조항에 주택임대차보호법 제6조의2 대신 민법 제639조를 인용한 사례가 있습니다.
+
+## 로컬 실행
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-dev.txt   # macOS/Linux: .venv/bin/python
+cp .env.example .env    # OPENAI_API_KEY, ANTHROPIC_API_KEY, DEMO_CODE 입력
+.venv/Scripts/python -m uvicorn api.index:app --port 8010
+```
+
+http://127.0.0.1:8010 을 엽니다. 샘플 3개는 저장된 실제 실행 결과를 재생하므로 키가 없어도 볼 수 있습니다. 직접 입력한 계약서는 `DEMO_CODE`에 넣은 접속 코드가 있어야 검토합니다.
+
+```bash
+.venv/Scripts/python -m pytest                      # 키 불필요
+.venv/Scripts/python scripts/check_retrieval.py     # 검색만 측정 (임베딩 요금)
+.venv/Scripts/python scripts/run_eval.py            # 전체 평가, 약 1분 (모델 요금)
+.venv/Scripts/python scripts/build_index.py         # 조문을 바꾼 뒤 색인 다시 만들기
+```
+
+## 배포 (Vercel)
+
+repo를 import하고 환경변수 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEMO_CODE`를 등록합니다. 나머지 설정은 `vercel.json`에 있습니다.
+
+## 개인정보
+
+계약서 본문은 저장하거나 로그로 남기지 않습니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 OpenAI와 Anthropic API로 보냅니다. 이름과 주소는 가리지 않으므로 직접 지워야 합니다. 기본 평가 모델 `claude-opus-5-6`은 30일 데이터 보관이 필요한 모델입니다.
+
+## 출처
+
+법령 원문: [국가법령정보센터](https://www.law.go.kr). 시행일은 `data/laws/` 각 파일의 첫 줄에 있습니다.

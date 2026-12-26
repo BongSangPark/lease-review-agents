@@ -57,7 +57,8 @@ def evaluation() -> dict:
     path = DATA / "eval_result.json"
     if not path.is_file():
         raise HTTPException(404, "아직 평가 결과가 없습니다.")
-    return _read(path)
+    before = DATA / "eval_result_before_terms.json"
+    return {**_read(path), "before": _read(before)["summary"] if before.is_file() else None}
 
 
 @app.post("/api/review")

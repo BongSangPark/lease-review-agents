@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전월세 계약서 검토</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f3f4f1;--surface:#fff;--ink:#191919;--ink2:#5d5f5a;--line:#d9dbd4;--openai:#257de0;--claude:#f47230;
+--bad:#c92f30;--warn:#8a5d00;--good:#00721a;--hold:#5d5f5a;--bad-bg:#fdeceb;--warn-bg:#fdf3dc;--good-bg:#e8f5e9;--hold-bg:#ecede9;--act:#eef4fc}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111210;--surface:#191919;--ink:#efefef;--ink2:#a5a7a1;--line:#363833;--openai:#338ced;--claude:#e76624;
+--bad:#ff8f8c;--warn:#f0bd55;--good:#6fd580;--hold:#b5b7b1;--bad-bg:#3a1c1c;--warn-bg:#352b14;--good-bg:#16301b;--hold-bg:#2a2b28;--act:#1a2736}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.65 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--openai);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;padding:16px 28px;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0;letter-spacing:-.02em}
+nav{display:flex;gap:4px}
+nav button{border:0;background:none;padding:6px 12px;border-radius:6px;cursor:pointer;color:var(--ink2)}
+nav button[aria-selected=true]{background:var(--page);color:var(--ink);font-weight:700}
+.notice{margin-left:auto;color:var(--ink2);font-size:14px}
+main{max-width:1400px;margin:0 auto;padding:24px 28px 64px}
+#review{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:24px;align-items:start}
+[hidden]{display:none!important}
+.sheet{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;position:sticky;top:16px}
+h2{font-size:17px;margin:0 0 10px}
+.samples{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.samples button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 11px;cursor:pointer}
+.samples button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--surface);line-height:1.7;font-size:15px}
+.meta{display:flex;justify-content:space-between;gap:12px;color:var(--ink2);font-size:14px;margin:6px 0 12px}
+.live label{display:block;font-size:14px;font-weight:700}
+.live input{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:4px 0 8px;background:var(--surface)}
+.live p{font-size:14px;color:var(--ink2);margin:0 0 12px}
+.go{width:100%;border:0;border-radius:6px;padding:11px;background:var(--ink);color:var(--surface);font-weight:700;cursor:pointer}
+.go:disabled{opacity:.5;cursor:default}
+.error{color:var(--bad);margin:10px 0 0;font-size:15px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:16px}
+.graph{overflow-x:auto}
+.graph svg{display:block;width:100%;min-width:640px;height:auto}
+.node rect{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.node text{fill:var(--ink);font-size:15px;text-anchor:middle;font-weight:700}
+.node .sub{fill:var(--ink2);font-size:12.5px;font-weight:400}
+.node.done rect{stroke:var(--ink2)}
+.node.on rect{fill:var(--act);stroke:var(--openai);stroke-width:3}
+.node.on[data-node=evaluate] rect{stroke:var(--claude)}
+.edge{fill:none;stroke:var(--line);stroke-width:1.5;marker-end:url(#tip)}
+.edge.on{stroke:var(--ink);stroke-width:2.5;marker-end:url(#tip-on)}
+.elabel{fill:var(--ink2);font-size:12.5px;text-anchor:middle}
+.state{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:8px;font-size:15px}
+.state span:last-child{color:var(--ink2);font-size:14px}
+.clause{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin-bottom:10px;display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 16px}
+.chip{display:inline-flex;gap:5px;align-items:center;justify-self:start;align-self:start;border-radius:5px;padding:2px 9px;font-weight:700;font-size:15px;background:var(--hold-bg);color:var(--hold);white-space:nowrap}
+.v-위법{background:var(--bad-bg);color:var(--bad)}.v-주의{background:var(--warn-bg);color:var(--warn)}.v-적정{background:var(--good-bg);color:var(--good)}
+.clause .text{margin:0;font-weight:700}
+.clause .body{grid-column:2}
+.clause p{margin:6px 0}
+.suggest{border-top:1px solid var(--line);padding-top:8px}
+.suggest b,.cites b{font-size:14px;color:var(--ink2);display:block}
+details{margin-top:6px}
+summary{cursor:pointer;font-size:15px;color:var(--ink2)}
+summary:hover{color:var(--ink)}
+.law{white-space:pre-wrap;background:var(--page);border-radius:6px;padding:12px 14px;margin:6px 0;font-size:15px;max-height:260px;overflow:auto}
+.turn{display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 12px;margin:10px 0;font-size:15px}
+.turn p{margin:0 0 6px}
+.who{font-weight:700;display:flex;gap:6px;align-items:flex-start}
+.who::before{content:"";width:10px;height:10px;border-radius:50%;margin-top:8px;flex:none;background:var(--ink2)}
+.who.o::before{background:var(--openai)}.who.c::before{background:var(--claude)}
+.round{font-size:14px;color:var(--ink2);border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.empty{color:var(--ink2);padding:36px 20px;text-align:center}
+#eval{max-width:1040px;margin:0 auto}
+.lead{font-size:19px;line-height:1.6;margin:0 0 6px}
+.muted{color:var(--ink2);font-size:15px}
+.legend{display:flex;gap:18px;font-size:15px;margin:4px 0 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+.metric{display:grid;grid-template-columns:190px minmax(0,1fr);gap:0 16px;align-items:center;margin-bottom:16px}
+.metric b{display:block}.metric small{color:var(--ink2);font-size:14px;line-height:1.4;display:block}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 64px;align-items:center;gap:10px;height:20px;margin:2px 0}
+.bar i{display:block;height:16px;border-radius:0 4px 4px 0;}
+.bar span{font-size:15px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--ink2);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .chip{font-size:14px;padding:0 7px}
+@media (max-width:900px){#review{grid-template-columns:minmax(0,1fr)}.sheet{position:static}.notice{margin-left:0}main,header{padding-left:16px;padding-right:16px}textarea{height:260px}.clause,.metric{grid-template-columns:minmax(0,1fr)}.clause .body{grid-column:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>전월세 계약서 검토</h1>
+  <nav role="tablist">
+    <button role="tab" data-tab="review" aria-selected="true">검토</button>
+    <button role="tab" data-tab="eval" aria-selected="false">평가 결과</button>
+  </nav>
+  <span class="notice">학습용 PoC입니다. 법률 자문이 아닙니다.</span>
+</header>
+<main>
+  <section id="review">
+    <form class="sheet" id="form">
+      <h2>계약서</h2>
+      <div class="samples" id="samples"></div>
+      <textarea id="text" aria-label="계약서 조항" placeholder="1. 첫 번째 조항&#10;2. 두 번째 조항" spellcheck="false"></textarea>
+      <div class="meta"><span id="mode"></span><span id="count"></span></div>
+      <div class="live" id="live" hidden>
+        <label for="code">접속 코드</label>
+        <input id="code" type="password" autocomplete="off">
+        <p>입력한 조항은 OpenAI와 Anthropic API로 전송됩니다. 이 서비스에는 저장하지 않습니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 보내지만, 이름과 주소는 직접 지워 주세요.</p>
+      </div>
+      <button class="go" id="go">검토 시작</button>
+      <p class="error" id="error" role="alert" hidden></p>
+    </form>
+    <div>
+      <div class="panel">
+        <div class="graph">
+          <svg viewBox="0 0 900 190" role="img" aria-label="조항 분리, 조문 검색, OpenAI 작성, Claude 평가, 결과 정리 순서. 평가를 통과하지 못하면 작성이나 검색으로 돌아가고 세 번 실패하면 보류한다.">
+            <defs>
+              <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--line)"/></marker>
+              <marker id="tip-on" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--ink)"/></marker>
+            </defs>
+            <path class="edge" data-edge="split-retrieve" d="M142 82H188"/>
+            <path class="edge" data-edge="retrieve-review" d="M330 82H376"/>
+            <path class="edge" data-edge="review-evaluate" d="M518 82H564"/>
+            <path class="edge" data-edge="evaluate-report" d="M706 82H752"/>
+            <path class="edge" data-edge="evaluate-review" d="M615 54C615 12 465 12 465 52"/>
+            <path class="edge" data-edge="evaluate-retrieve" d="M655 54C655 -14 259 -14 259 52"/>
+            <path class="edge" data-edge="evaluate-hold" d="M635 110V138"/>
+            <path class="edge" data-edge="review-hold" d="M447 110V162H562"/>
+            <path class="edge" data-edge="hold-report" d="M706 162H823V112"/>
+            <text class="elabel" x="541" y="42">다시 작성</text><text class="elabel" x="353" y="32">다시 검색</text>
+            <g class="node" data-node="split"><rect x="4" y="54" width="138" height="56" rx="8"/><text x="73" y="79">조항 분리</text><text class="sub" x="73" y="98">규칙</text></g>
+            <g class="node" data-node="retrieve"><rect x="190" y="54" width="138" height="56" rx="8"/><text x="259" y="79">조문 검색</text><text class="sub" x="259" y="98">BM25 + 임베딩</text></g>
+            <g class="node" data-node="review"><rect x="378" y="54" width="138" height="56" rx="8"/><text x="447" y="79">OpenAI 작성</text><text class="sub" x="447" y="98" id="m-openai"></text></g>
+            <g class="node" data-node="evaluate"><rect x="566" y="54" width="138" height="56" rx="8"/><text x="635" y="79">Claude 평가</text><text class="sub" x="635" y="98" id="m-claude"></text></g>
+            <g class="node" data-node="hold"><rect x="566" y="140" width="138" height="44" rx="8"/><text x="635" y="167">3회 실패 → 보류</text></g>
+            <g class="node" data-node="report"><rect x="754" y="54" width="138" height="56" rx="8"/><text x="823" y="79">결과 정리</text><text class="sub" x="823" y="98">조항별 판정</text></g>
+          </svg>
+        </div>
+        <div class="state" aria-live="polite"><span id="now">샘플을 고르거나 계약서를 붙여넣고 검토를 시작하세요.</span><span id="source"></span></div>
+      </div>
+      <div id="clauses"><p class="empty">검토 결과가 조항별로 여기에 표시됩니다.</p></div>
+    </div>
+  </section>
+  <section id="eval" hidden></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ICON = {위법:"✕",주의:"!",적정:"✓","판단 보류":"?"};
+const chip = v => `<span class="chip v-${esc(v)}"><span aria-hidden="true">${ICON[v] ?? "…"}</span>${esc(v)}</span>`;
+let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false;
+
+function tab(name){
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.tab === name);
+  $("#review").hidden = name !== "review"; $("#eval").hidden = name !== "eval";
+  history.replaceState(null, "", name === "eval" ? "#eval" : location.pathname);
+  if (name === "eval") showEval();
+}
+document.querySelector("nav").onclick = e => e.target.dataset.tab && tab(e.target.dataset.tab);
+
+function refresh(){
+  const text = $("#text").value, sample = info.samples.find(s => s.text === text);
+  picked = sample ?? null;
+  for (const b of $("#samples").children) b.setAttribute("aria-pressed", b.dataset.id === picked?.id);
+  $("#live").hidden = !!picked || !text.trim();
+  $("#mode").textContent = picked ? picked.summary : "";
+  $("#count").textContent = `${text.length.toLocaleString()} / ${info.limits.chars.toLocaleString()}자`;
+  $("#go").textContent = picked ? "저장된 검토 결과 재생" : "실시간 검토 시작";
+}
+$("#text").oninput = refresh;
+$("#samples").onclick = e => { const s = info.samples.find(s => s.id === e.target.dataset.id); if (s && !running) { $("#text").value = s.text; refresh(); } };
+
+function fail(message){ $("#error").textContent = message; $("#error").hidden = !message; }
+const WORK = {split:"조항을 나누는 중",retrieve:"관련 조문을 찾는 중",review:"OpenAI가 판정을 쓰는 중",evaluate:"Claude가 근거와 대조해 채점하는 중",hold:"합의하지 못한 조항을 보류하는 중",report:"결과를 정리하는 중"};
+
+function light(active, from){
+  for (const n of document.querySelectorAll(".node")) { n.classList.toggle("on", n.dataset.node === active); if (n.dataset.node === from) n.classList.add("done"); }
+  for (const e of document.querySelectorAll(".edge")) e.classList.toggle("on", e.dataset.edge === `${from}-${active}`);
+}
+function start(){
+  view = {clauses:[],drafts:{},status:{},history:[],evidence:{},report:null,attempt:0,calls:0};
+  document.querySelectorAll(".node").forEach(n => n.classList.remove("done"));
+  light("split"); $("#now").textContent = WORK.split; $("#source").textContent = "";
+  $("#clauses").innerHTML = "";
+}
+function apply(e){
+  if (e.node === "error") throw new Error(e.message);
+  for (const k of ["clauses","drafts","status","evidence","report","attempt"]) if (e[k]) view[k] = e[k];
+  view.history.push(...(e.history ?? [])); view.calls += (e.usage ?? []).length;
+  light(e.next, e.node);
+  const left = Object.values(view.status).filter(s => s === "검토 중").length;
+  $("#now").textContent = e.next === "end" ? done(e) : WORK[e.next] + (view.attempt && ["retrieve","review","evaluate"].includes(e.next) ? ` · ${view.attempt + (e.next === "evaluate" ? 0 : 1)}회차, ${left}개 조항` : "");
+  draw();
+}
+function done(){
+  const n = {}; for (const r of view.report) n[r.verdict] = (n[r.verdict] ?? 0) + 1;
+  return "검토 완료: " + ["위법","주의","적정","판단 보류"].filter(v => n[v]).map(v => `${v} ${n[v]}`).join(", ");
+}
+function historyHtml(id){
+  const turns = view.history.filter(h => h.clause_id === id);
+  if (!turns.length) return "";
+  return `<details${turns.length > 1 ? " open" : ""}><summary>OpenAI와 Claude가 주고받은 기록 ${turns.length}회</summary>` + turns.map(h => `
+    <div class="round">${h.attempt}회차 · 검색된 조문: ${h.evidence.map(esc).join(", ")}</div>
+    <div class="turn"><span class="who o">OpenAI</span><div>${h.draft ? `<p>${chip(h.draft.verdict)}</p><p>${esc(h.draft.reason)}</p>` : "<p>결과 없음</p>"}</div></div>
+    <div class="turn"><span class="who ${h.check.by === "Claude" ? "c" : ""}">${h.check.by === "Claude" ? "Claude" : "규칙"}</span><div><p><b>${h.check.passed ? "통과" : "미통과"}</b></p><p>${esc(h.check.feedback)}</p>${!h.check.passed && h.check.search_query ? `<p>다시 검색: ${esc(h.check.search_query)}</p>` : ""}</div></div>`).join("") + "</details>";
+}
+function draw(){
+  $("#clauses").innerHTML = view.clauses.map(c => {
+    const final = view.report?.find(r => r.id === c.id), draft = view.drafts[c.id];
+    const verdict = final?.verdict ?? (view.status[c.id] === "통과" ? draft?.verdict : null);
+    const reason = final ? final.reason : draft?.reason;
+    return `<article class="clause">${verdict ? chip(verdict) : `<span class="chip">${draft ? "평가 중" : "검토 중"}</span>`}
+      <p class="text">${esc(/^\d+$/.test(c.label) ? c.label + ". " : c.label + " ")}${esc(c.text)}</p>
+      <div class="body">${reason ? `<p>${final?.verdict === "판단 보류" ? `<b>${view.history.findLast(h => h.clause_id === c.id)?.check.by === "Claude" ? "두 모델이 합의하지 못했습니다. 마지막 평가 의견:" : "검토를 마치지 못했습니다:"}</b> ` : ""}${esc(reason)}</p>` : ""}
+      ${final?.citations.length ? `<div class="cites">${final.citations.map(a => `<details><summary>${esc(a.id)} (${esc(a.title)})</summary><div class="law">${esc(a.text)}</div></details>`).join("")}</div>` : ""}
+      ${final?.suggestion ? `<p class="suggest"><b>바꿔 쓸 문구</b>${esc(final.suggestion)}</p>` : ""}
+      ${final ? historyHtml(c.id) : ""}</div></article>`;
+  }).join("");
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function replay(id){
+  const res = await fetch(`/api/recorded/${id}`);
+  if (!res.ok) throw new Error("저장된 결과를 불러오지 못했습니다.");
+  const data = await res.json(); let last = 0;
+  for (const e of data.events) { await sleep(Math.min(1500, Math.max(450, (e.at - last) * 110))); last = e.at; apply(e); }
+  $("#source").textContent = `저장된 결과 · ${data.date} 실행 · 실제 소요 ${Math.round(last)}초 · 모델 호출 ${view.calls}회`;
+}
+async function live(){
+  const began = performance.now();
+  const res = await fetch("/api/review", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text:$("#text").value, code:$("#code").value})});
+  if (!res.ok) { const d = (await res.json().catch(() => ({}))).detail; throw new Error(typeof d === "string" ? d : "요청을 처리하지 못했습니다."); }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = "", ended = false;
+  for (;;) {
+    const {value, done} = await reader.read(); if (done) break;
+    buffer += value; const parts = buffer.split("\n\n"); buffer = parts.pop();
+    for (const p of parts) if (p.startsWith("data: ")) { const e = JSON.parse(p.slice(6)); apply(e); ended = e.next === "end"; }
+  }
+  if (!ended) throw new Error("검토가 중간에 끊겼습니다. 다시 시도해 주세요.");
+  $("#source").textContent = `실시간 검토 · ${Math.round((performance.now() - began) / 1000)}초 · 모델 호출 ${view.calls}회`;
+}
+$("#form").onsubmit = async e => {
+  e.preventDefault(); if (running) return; fail("");
+  if (!$("#text").value.trim()) return fail("계약서 내용을 입력해 주세요.");
+  if (!picked && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 샘플은 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
+  running = true; $("#go").disabled = true; start();
+  try { await (picked ? replay(picked.id) : live()); }
+  catch (err) { light(null); $("#now").textContent = "검토를 마치지 못했습니다."; fail(err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }
+  finally { running = false; $("#go").disabled = false; }
+};
+
+const of = m => `${m.hits}/${m.total}`, wrong = m => m.total - m.hits;
+async function showEval(){
+  const box = $("#eval"); if (box.dataset.ready) return;
+  const res = await fetch("/api/eval"); if (!res.ok) { box.innerHTML = `<p class="empty">아직 평가 결과가 없습니다.</p>`; return; }
+  const d = await res.json(), s = d.summary, b = d.before; box.dataset.ready = 1;
+  const METRICS = [["accuracy","판정 정확도","정답과 판정이 같은 조항. 보류는 틀린 것으로 셈"],["illegal_recall","위법 조항 발견","위법 조항 중 위법으로 판정한 수"],["citation","기대 조문 인용","정답 조문을 하나라도 인용한 조항"],["false_alarm","정상 조항 오경보","정상인데 위법·주의로 판정. 낮을수록 좋음"]];
+  const bar = (m, color, who) => `<div class="bar" title="${who}: ${of(m)}"><div><i style="width:${m.rate*100}%;background:var(${color})"></i></div><span>${of(m)}</span></div>`;
+  const gain = s.final.accuracy.hits - s.draft.accuracy.hits, dw = wrong(s.draft.accuracy_decided), fw = wrong(s.final.accuracy_decided);
+  box.innerHTML = `
+  <div class="panel">
+    <p class="lead">Claude 평가 루프를 거친 뒤 맞힌 조항은 ${of(s.draft.accuracy)}에서 ${of(s.final.accuracy)}${gain > 0 ? "로 늘었고" : gain < 0 ? "로 줄었고" : "로 같았고"}, 틀린 판정을 그대로 내보낸 조항은 ${dw}개에서 ${fw}개가 되었습니다. ${s.held.hits}개 조항은 보류했습니다.</p>
+    <p class="muted">${esc(d.date)} 1회 실행. 가상 계약서 3부, ${s.held.total}개 조항. 정답은 실행 전에 작성했으며 법률가의 검수를 받지 않았습니다. 표본이 작아 한두 조항 차이는 우연일 수 있습니다.</p>
+  </div>
+  <div class="panel"><h2>OpenAI 단독과 평가 루프 비교</h2>
+    <div class="legend"><span><i style="background:var(--openai)"></i>OpenAI 첫 초안</span><span><i style="background:var(--claude)"></i>Claude 평가 루프 후</span></div>
+    ${METRICS.map(([k,n,t]) => `<div class="metric"><div><b>${n}</b><small>${t}</small></div><div>${bar(s.draft[k],"--openai","OpenAI 첫 초안")}${bar(s.final[k],"--claude","평가 루프 후")}</div></div>`).join("")}
+  </div>
+  ${b ? `<div class="panel"><h2>검색 개선 전후</h2>
+    <p class="muted">일상어를 법령 용어로 바꿔 주는 사전(예: 월세 → 차임)을 추가하기 전과 후입니다. 사전은 이 조항들을 보고 만들었습니다. 사전을 고정한 뒤 새로 쓴 질의 12개에서는 전후 모두 10개를 찾아 차이가 없었습니다.</p>
+    <div class="scroll"><table><thead><tr><th>실행</th><th class="n">조문 검색</th><th class="n">첫 평가 통과</th><th class="n">초안 정확도</th><th class="n">최종 정확도</th><th class="n">보류</th></tr></thead><tbody>
+    ${[["사전 추가 전",b],["사전 추가 후",s]].map(([n,r]) => `<tr><td>${n}</td><td class="n">${of(r.retrieval)}</td><td class="n">${of(r.first_pass)}</td><td class="n">${of(r.draft.accuracy)}</td><td class="n">${of(r.final.accuracy)}</td><td class="n">${of(r.held)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+  <div class="panel"><h2>모델 사용량</h2><div class="scroll"><table><thead><tr><th>모델</th><th class="n">호출</th><th class="n">입력 토큰</th><th class="n">출력 토큰</th><th class="n">호출당 평균</th></tr></thead><tbody>
+    ${Object.entries(s.models).map(([m,u]) => `<tr><td>${esc(m)}</td><td class="n">${u.calls}</td><td class="n">${u.input.toLocaleString()}</td><td class="n">${u.output.toLocaleString()}</td><td class="n">${(u.seconds/u.calls).toFixed(1)}초</td></tr>`).join("")}</tbody></table></div></div>
+  <div class="panel"><h2>조항별 결과</h2><div class="scroll"><table><thead><tr><th>계약서</th><th>조항</th><th>정답</th><th>초안</th><th>최종</th><th class="n">시도</th></tr></thead><tbody>
+    ${d.rows.map(r => `<tr><td>${esc((info.samples.find(x => x.id === r.sample)?.title ?? r.sample).replace(" 계약서",""))}</td><td>${esc(r.clause)}. ${esc(r.text)}</td><td>${chip(r.expected)}</td><td>${chip(r.draft)}</td><td>${chip(r.final)}</td><td class="n">${r.attempts}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+(async () => {
+  try {
+    info = await (await fetch("/api/samples")).json();
+    $("#m-openai").textContent = info.models.openai; $("#m-claude").textContent = info.models.claude;
+    $("#samples").innerHTML = info.samples.map(s => `<button type="button" data-id="${s.id}">${esc(s.title)}</button>`).join("");
+    $("#text").value = info.samples[0].text;
+  } catch { fail("샘플을 불러오지 못했습니다. 새로 고쳐 주세요."); }
+  refresh(); if (location.hash === "#eval") tab("eval");
+})();
+</script>
+</body>
+</html>

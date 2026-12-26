@@ -1,4 +1,4 @@
-"""검색만 따로 잰다. 정답셋과, 용어 사전을 만들 때 쓰지 않은 검증 질의를 나눠 보여 준다."""
+"""검색만 따로 잰다. 개발 질의는 용어 사전을 만들 때 참고했고, 검증 질의는 사전을 고정한 뒤에 썼다."""
 
 import json
 import sys
@@ -14,6 +14,7 @@ expand = retrieval.expand
 samples = json.loads((DATA / "samples" / "samples.json").read_text(encoding="utf-8"))
 sets = {
     "정답셋": [c for s in samples for c in s["clauses"] if c["articles"]],
+    "개발 질의": json.loads((DATA / "samples" / "retrieval_dev.json").read_text(encoding="utf-8")),
     "검증 질의": json.loads((DATA / "samples" / "retrieval_holdout.json").read_text(encoding="utf-8")),
 }
 for name, items in sets.items():
