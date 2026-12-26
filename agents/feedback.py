@@ -35,10 +35,8 @@ def _count(address: str, now: float) -> None:
 def send(text: str, contact: str, address: str) -> None:
     now = time.time()
     _count(address, now)
-    lines = ["📮 전월세 계약서 검토 문의/개선"]
-    if contact:
-        lines.append(f"연락처: {contact}")
-    lines += [f"{datetime.fromtimestamp(now, SEOUL):%m/%d %H:%M}", "", text]
+    # 휴대폰 알림은 앞부분만 보여 주므로 내용을 맨 앞에 둔다
+    lines = [f"📮 계약서 문의: {text}", "", f"연락처: {contact or '적지 않음'}", f"{datetime.fromtimestamp(now, SEOUL):%m/%d %H:%M}"]
     body = {"chat_id": int(os.environ["TELEGRAM_CHAT_ID"]), "text": "\n".join(lines), "link_preview_options": {"is_disabled": True}}
     request = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
                                      json.dumps(body).encode(), {"Content-Type": "application/json"})

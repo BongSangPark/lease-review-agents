@@ -35,12 +35,13 @@ def test_message_reaches_the_owner(telegram):
     (url, body), = telegram
     assert url == "https://api.telegram.org/bot1:secret/sendMessage" and body["chat_id"] == 42
     lines = body["text"].split("\n")
-    assert lines[:2] == ["📮 전월세 계약서 검토 문의/개선", "연락처: me@example.test"]
-    assert lines[-1] == "결과를 인쇄하고 싶어요" and "1.1.1.1" not in body["text"]
+    # 휴대폰 알림은 앞부분만 보여 주므로 내용이 첫 줄에 있어야 한다
+    assert lines[:3] == ["📮 계약서 문의: 결과를 인쇄하고 싶어요", "", "연락처: me@example.test"]
+    assert "1.1.1.1" not in body["text"]
 
 
 def test_contact_is_optional(telegram):
-    assert post().status_code == 200 and "연락처" not in telegram[0][1]["text"]
+    assert post().status_code == 200 and "연락처: 적지 않음" in telegram[0][1]["text"]
 
 
 @pytest.mark.parametrize("text,contact", [("    짧음    ", ""), ("가" * 1001, ""), ("결과를 인쇄하고 싶어요", "a" * 101)])
