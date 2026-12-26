@@ -6,7 +6,7 @@
 
 **데모**: https://52.79.220.3/lease/ (샘플은 누구나 볼 수 있고, 직접 입력한 계약서는 접속 코드가 필요합니다)
 
-**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [전체 시연 영상(111초)](demo/lease-review-demo-2026-12-26.mp4) · [파일 올리기 영상(81초)](demo/lease-review-upload-demo-2026-12-26.mp4)
+**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [전체 시연 영상(111초)](demo/lease-review-demo-2026-12-26.mp4) · [파일 올리기 영상(81초)](demo/lease-review-upload-demo-2026-12-26.mp4) · [실행 로그](demo/logs)
 
 ![OpenAI가 미통과 조항을 다시 쓰는 화면](demo/shots/02-평가-미통과-재작성.png)
 
@@ -134,6 +134,17 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 메모리가 작은 서버를 다른 서비스와 함께 쓰므로, 메모리가 부족하면 이 서비스가 먼저 종료되도록 `deploy/lease-review.service`에 한도를 두었습니다. `vercel.json`은 GitHub 푸시로 Vercel에 자동 배포되는 것을 막는 설정입니다.
+
+## 실행 로그
+
+| 파일 | 내용 |
+|---|---|
+| [`01-tests.log`](demo/logs/01-tests.log) | 자동 테스트 67개 결과 |
+| [`02-sample-review.log`](demo/logs/02-sample-review.log) | 샘플 계약서 3부의 노드별 실행 기록 (평가 때 저장한 실제 기록) |
+| [`03-upload-live.log`](demo/logs/03-upload-live.log) | 스캔 PDF 읽기부터 결과까지 실시간 실행 |
+| [`04-ec2.log`](demo/logs/04-ec2.log) | EC2 서비스 상태와 공개 주소 응답 |
+
+로그에 나온 계약서는 모두 가상입니다. 02는 `python scripts/write_run_log.py samples`, 03은 `python scripts/write_run_log.py upload`로 다시 만들 수 있습니다. 서비스 자체는 사용자가 넣은 계약서 내용을 로그로 남기지 않습니다.
 
 ## 개인정보
 

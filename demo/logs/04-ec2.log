@@ -1,0 +1,34 @@
+# EC2 배포 서비스 확인 로그 2026-12-26 11:17:10
+$ systemctl show lease-review
+Ubuntu 24.04.5 LTS
+aarch64
+NRestarts=0
+MemoryCurrent=179261440
+MemoryPeak=182661120
+MemoryMax=335544320
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Sat 2026-12-26 01:18:13 UTC
+
+$ journalctl -u lease-review -n 12
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [769477]
+lease-review.service: Deactivated successfully.
+Stopped lease-review.service - Lease review agents web.
+lease-review.service: Consumed 5.465s CPU time, 227.1M memory peak, 0B memory swap peak.
+Started lease-review.service - Lease review agents web.
+INFO:     Started server process [770040]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8780 (Press CTRL+C to quit)
+
+$ 공개 주소 응답
+GET / 200 0.063771s
+GET /api/samples 200 0.065433s
+GET /api/recorded/jeonse 200 0.049842s
+GET /api/eval 200 0.047677s
+접속 코드 없는 요청
+{"detail":"접속 코드가 맞지 않습니다."} 403
+{"detail":"접속 코드가 맞지 않습니다."} 403
