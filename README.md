@@ -6,7 +6,7 @@
 
 **데모**: https://52.79.220.3/lease/ (샘플은 누구나 볼 수 있고, 직접 입력한 계약서는 접속 코드가 필요합니다)
 
-**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [전체 시연 영상(111초)](demo/lease-review-demo-2026-12-26.mp4) · [파일 올리기 영상(81초)](demo/lease-review-upload-demo-2026-12-26.mp4) · [실행 로그](demo/logs)
+**산출물**: [제출 문서(PDF)](demo/전월세계약서검토-산출물-2026-12-26.pdf) · [시연 영상(2분 55초)](demo/lease-review-demo-2026-12-26.mp4) · [실행 로그](demo/logs)
 
 ![OpenAI가 미통과 조항을 다시 쓰는 화면](demo/shots/02-평가-미통과-재작성.png)
 
