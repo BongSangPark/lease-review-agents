@@ -222,7 +222,7 @@ function draw(){
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function replay(id){
-  const res = await fetch(`/api/recorded/${id}`);
+  const res = await fetch(`api/recorded/${id}`);
   if (!res.ok) throw new Error("저장된 결과를 불러오지 못했습니다.");
   const data = await res.json(); let last = 0;
   for (const e of data.events) { await sleep(Math.min(1500, Math.max(450, (e.at - last) * 110))); last = e.at; apply(e); }
@@ -230,7 +230,7 @@ async function replay(id){
 }
 async function live(){
   const began = performance.now();
-  const res = await fetch("/api/review", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text:$("#text").value, code:$("#code").value})});
+  const res = await fetch("api/review", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text:$("#text").value, code:$("#code").value})});
   if (!res.ok) { const d = (await res.json().catch(() => ({}))).detail; throw new Error(typeof d === "string" ? d : "요청을 처리하지 못했습니다."); }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = "", ended = false;
   for (;;) {
@@ -254,7 +254,7 @@ $("#form").onsubmit = async e => {
 const of = m => `${m.hits}/${m.total}`, wrong = m => m.total - m.hits;
 async function showEval(){
   const box = $("#eval"); if (box.dataset.ready) return;
-  const res = await fetch("/api/eval"); if (!res.ok) { box.innerHTML = `<p class="empty">아직 평가 결과가 없습니다.</p>`; return; }
+  const res = await fetch("api/eval"); if (!res.ok) { box.innerHTML = `<p class="empty">아직 평가 결과가 없습니다.</p>`; return; }
   const d = await res.json(), s = d.summary, b = d.before; box.dataset.ready = 1;
   const METRICS = [["accuracy","판정 정확도","정답과 판정이 같은 조항. 보류는 틀린 것으로 셈"],["illegal_recall","위법 조항 발견","위법 조항 중 위법으로 판정한 수"],["citation","기대 조문 인용","정답 조문을 하나라도 인용한 조항"],["false_alarm","정상 조항 오경보","정상인데 위법·주의로 판정. 낮을수록 좋음"]];
   const bar = (m, color, who) => `<div class="bar" title="${who}: ${of(m)}"><div><i style="width:${m.rate*100}%;background:var(${color})"></i></div><span>${of(m)}</span></div>`;
@@ -279,7 +279,7 @@ async function showEval(){
 }
 (async () => {
   try {
-    info = await (await fetch("/api/samples")).json();
+    info = await (await fetch("api/samples")).json();
     $("#m-openai").textContent = info.models.openai; $("#m-claude").textContent = info.models.claude;
     $("#samples").innerHTML = info.samples.map(s => `<button type="button" data-id="${s.id}">${esc(s.title)}</button>`).join("");
     $("#text").value = info.samples[0].text;

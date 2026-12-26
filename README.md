@@ -67,9 +67,26 @@ http://127.0.0.1:8010 을 엽니다. 샘플 3개는 저장된 실제 실행 결�
 .venv/Scripts/python scripts/build_index.py         # 조문을 바꾼 뒤 색인 다시 만들기
 ```
 
-## 배포 (Vercel)
+## 배포 (AWS EC2)
 
-repo를 import하고 환경변수 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEMO_CODE`를 등록합니다. 나머지 설정은 `vercel.json`에 있습니다.
+기존 Ubuntu 24.04 서버에 별도 서비스로 추가하고 nginx의 `/lease/` 경로로 엽니다. 키는 서버의 `/etc/lease-review.env`(root만 읽기)에 둡니다.
+
+```bash
+# 소스를 /opt/lease-review/app 에 올린 뒤
+sudo bash /opt/lease-review/app/deploy/install.sh
+```
+
+상태 확인: `systemctl status lease-review`, `journalctl -u lease-review -n 20`
+
+되돌리기:
+
+```bash
+sudo systemctl disable --now lease-review
+sudo sed -i '/snippets\/lease-review.conf/d' /etc/nginx/sites-available/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+메모리가 작은 서버를 다른 서비스와 함께 쓰므로, 메모리가 부족하면 이 서비스가 먼저 종료되도록 `deploy/lease-review.service`에 한도를 두었습니다. `vercel.json`은 GitHub 푸시로 Vercel에 자동 배포되는 것을 막는 설정입니다.
 
 ## 개인정보
 

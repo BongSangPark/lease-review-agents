@@ -134,3 +134,4 @@ tests/  docs/superpowers/specs/  README.md  vercel.json
 - 조문이 짧아 `split_document`로 나누지 않고 조문 하나를 청크 하나로 썼다.
 - 일상어와 법령 용어의 차이로 검색이 약해 용어 사전을 추가했다. 새 질의에서는 효과가 확인되지 않았다(README 참고).
 - 제출용 로컬 화면 캡처를 `demo/shots/`에 추가했다.
+- 사용자 요청으로 배포 대상을 Vercel에서 AWS EC2로 바꿨다(기존 서버의 `/lease/` 경로).

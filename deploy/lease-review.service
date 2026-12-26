@@ -1,0 +1,25 @@
+[Unit]
+Description=Lease review agents web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+WorkingDirectory=/opt/lease-review/app
+EnvironmentFile=/etc/lease-review.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/lease-review/venv/bin/python -m uvicorn api.index:app --host 127.0.0.1 --port 8780 --no-access-log
+# 같은 서버의 다른 서비스를 지키기 위해 메모리가 부족하면 이 서비스가 먼저 종료된다
+MemoryMax=320M
+OOMScoreAdjust=800
+CPUWeight=50
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target
