@@ -17,12 +17,40 @@ def telegram(monkeypatch):
     sent = []
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:secret")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    monkeypatch.delenv("MAIL_ADDRESS", raising=False)
+    monkeypatch.delenv("MAIL_PASSWORD", raising=False)
     monkeypatch.setattr(feedback, "_recent", [])
 
     def urlopen(request, timeout):
         sent.append((request.full_url, json.loads(request.data)))
         return io.BytesIO(b'{"ok":true}')
     monkeypatch.setattr(feedback.urllib.request, "urlopen", urlopen)
+    return sent
+
+
+@pytest.fixture
+def mailbox(monkeypatch):
+    """네이버 메일 서버 대신 보낸 메일을 모은다."""
+    sent = []
+
+    class Smtp:
+        def __init__(self, host, port, timeout):
+            assert (host, port) == ("smtp.naver.com", 465)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def login(self, user, password):
+            assert (user, password) == ("owner@naver.com", "mail-secret")
+
+        def send_message(self, message):
+            sent.append(message)
+    monkeypatch.setenv("MAIL_ADDRESS", "owner@naver.com")
+    monkeypatch.setenv("MAIL_PASSWORD", "mail-secret")
+    monkeypatch.setattr(feedback.smtplib, "SMTP_SSL", Smtp)
     return sent
 
 
@@ -75,3 +103,40 @@ def test_failure_is_told_and_hides_the_token(monkeypatch, caplog, error):
 def test_closed_without_telegram_settings(monkeypatch, telegram):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
     assert post().status_code == 503 and not telegram
+
+
+def test_mail_goes_only_to_the_owner(telegram, mailbox):
+    assert post("결과를 인쇄하고\n싶어요", "visitor@example.test").status_code == 200
+    message, = mailbox
+    assert message["To"] == message["From"] == "owner@naver.com" and not message["Cc"] and not message["Bcc"]
+    assert message["Reply-To"] == "visitor@example.test"
+    assert message["Subject"] == "[계약서 문의] 결과를 인쇄하고 싶어요"
+    assert "결과를 인쇄하고\n싶어요" in message.get_content() and "연락처: visitor@example.test" in message.get_content()
+    assert len(telegram) == 1
+
+
+@pytest.mark.parametrize("contact", ["", "010-0000-0000", "a@b.test, c@d.test", "a@b.test\nBcc: c@d.test"])
+def test_other_contacts_are_not_used_as_an_address(mailbox, contact):
+    assert post(contact=contact).status_code == 200
+    assert mailbox[0]["Reply-To"] is None and mailbox[0]["Bcc"] is None
+
+
+def test_one_working_channel_is_enough(monkeypatch, caplog, telegram, mailbox):
+    def broken(*args, **kwargs):
+        raise OSError("mail-secret 1:secret")
+    with monkeypatch.context() as patch:
+        patch.setattr(feedback.smtplib, "SMTP_SSL", broken)
+        assert post().status_code == 200 and len(telegram) == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(feedback.urllib.request, "urlopen", broken)
+        assert post().status_code == 200 and len(mailbox) == 1
+    monkeypatch.setattr(feedback.smtplib, "SMTP_SSL", broken)
+    monkeypatch.setattr(feedback.urllib.request, "urlopen", broken)
+    response = post()
+    assert response.status_code == 502 and "secret" not in response.text + caplog.text
+    assert "mail failed: OSError" in caplog.text and "telegram failed: OSError" in caplog.text
+
+
+def test_mail_alone_is_enough_to_open(monkeypatch, telegram, mailbox):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    assert post().status_code == 200 and len(mailbox) == 1 and not telegram
