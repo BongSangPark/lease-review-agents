@@ -107,15 +107,31 @@ def call_record(raw, model: str, started: float) -> dict:
     }
 
 
+def invoke(chain, inputs, model: str, usage: list[dict]) -> dict:
+    """모델을 부르고 쓴 토큰을 usage에 더한다. 실패하면 그때까지의 usage를 예외에 붙여 다시 낸다."""
+    started = time.perf_counter()
+    try:
+        result = chain.invoke(inputs)
+    except Exception as error:
+        # OpenAI는 답이 길이 제한에 잘리면 예외를 내지만 토큰은 이미 썼다
+        if spent := getattr(getattr(error, "completion", None), "usage", None):
+            usage.append({
+                "model": model, "seconds": round(time.perf_counter() - started, 1),
+                "input": spent.prompt_tokens, "output": spent.completion_tokens,
+                "cached": getattr(spent.prompt_tokens_details, "cached_tokens", 0) or 0,
+            })
+        error.usage = usage
+        raise
+    usage.append(call_record(result["raw"], model, started))
+    return result
+
+
 def _run(chain, inputs: dict, model: str) -> tuple[dict[str, dict], list[dict]]:
     """결과를 조항 id별로 돌려준다. 거부·형식 오류는 한 번만 다시 요청한다."""
     usage, problem = [], ""
     for _ in range(2):
-        started = time.perf_counter()
-        result = chain.invoke(inputs)
-        raw = result["raw"]
-        usage.append(call_record(raw, model, started))
-        stop = raw.response_metadata.get("stop_reason")
+        result = invoke(chain, inputs, model, usage)
+        stop = result["raw"].response_metadata.get("stop_reason")
         if result["parsed"] is not None and stop not in ("refusal", "schema_enforcement_failed", "max_tokens"):
             return {item.clause_id: item.model_dump() for item in result["parsed"].items}, usage
         problem = str(stop or result["parsing_error"])

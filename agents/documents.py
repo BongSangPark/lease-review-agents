@@ -4,7 +4,6 @@ import base64
 import binascii
 import re
 import threading
-import time
 
 import pypdfium2 as pdfium
 from langchain_openai import ChatOpenAI
@@ -12,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import config
 from .contract import NUMBER, SPECIAL, ContractError, find_clauses, mask_pii
-from .models import call_record
+from .models import invoke
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PHOTOS = 5
@@ -103,9 +102,8 @@ def transcribe(files: list[tuple[str, bytes]], usage: list[dict]) -> str:
         else:
             content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64,{encoded}", "detail": "high"}})
     model = ChatOpenAI(model=config.OPENAI_MODEL, timeout=120, max_retries=1)
-    started = time.perf_counter()
-    result = model.with_structured_output(Transcript, method="json_schema", include_raw=True).invoke([("human", content)])
-    usage.append(call_record(result["raw"], config.OPENAI_MODEL, started))
+    chain = model.with_structured_output(Transcript, method="json_schema", include_raw=True)
+    result = invoke(chain, [("human", content)], config.OPENAI_MODEL, usage)
     if result["parsing_error"]:
         raise result["parsing_error"]
     return result["parsed"].text if result["parsed"] else ""

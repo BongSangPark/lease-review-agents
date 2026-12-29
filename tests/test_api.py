@@ -1,9 +1,12 @@
+import asyncio
+import gc
 import json
 
 import pytest
 from fastapi.testclient import TestClient
 
 import api.index as server
+from agents import metrics
 from agents.graph import build_graph
 from tests.test_graph import GOOD, Evaluator, Index, Reviewer
 from tests.test_metrics import Priced, PricedEvaluator
@@ -89,3 +92,40 @@ def test_operations_period_is_limited(days):
 def test_operations_page_is_served():
     response = client.get("/ops")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("version", ["2.3", "2.4"])
+def test_leaving_the_page_is_recorded_right_away(monkeypatch, version):
+    """서버가 연결이 끊긴 것을 알리는 두 방식 모두, 가비지 컬렉션을 기다리지 않고 기록해야 한다."""
+    use(monkeypatch, build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD])))
+    body, sent = json.dumps(BODY).encode(), []
+
+    async def visit():
+        left = asyncio.Event()
+
+        async def receive():
+            if not sent:
+                sent.append(None)
+                return {"type": "http.request", "body": body, "more_body": False}
+            await left.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if b'"node": "review"' in message.get("body", b""):
+                left.set()
+                if version == "2.4":
+                    raise OSError
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": version}, "http_version": "1.1", "method": "POST",
+                 "path": "/api/review", "raw_path": b"/api/review", "root_path": "", "scheme": "http", "query_string": b"",
+                 "headers": [(b"content-type", b"application/json")], "client": ("t", 1), "server": ("t", 80)}
+        try:
+            await server.app(scope, receive, send)
+        except Exception:  # noqa: BLE001 — 끊김을 예외로 알리는 버전이 있다
+            pass
+    gc.disable()
+    try:
+        asyncio.run(visit())
+        last = metrics.summary(1)["recent"]
+    finally:
+        gc.enable()
+    assert [r["outcome"] for r in last] == ["중단"] and last[0]["cost"] > 0

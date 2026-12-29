@@ -46,7 +46,7 @@ class Run:
 def _open() -> sqlite3.Connection:
     folder = os.getenv("STATE_DIRECTORY")  # systemd의 StateDirectory
     path = os.getenv("METRICS_DB") or (Path(folder) if folder else ROOT) / "metrics.sqlite"
-    db = sqlite3.connect(path, timeout=5)
+    db = sqlite3.connect(path, timeout=1)
     try:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")

@@ -135,3 +135,15 @@ def test_bad_input_is_not_a_service_error():
     data = metrics.summary(1)
     assert (data["runs"], data["reviews"], data["errors"]) == (1, 0, 0)
     assert data["recent"][0]["outcome"] == "입력 오류" and data["cost"] == pytest.approx(0.002)
+
+
+def test_locked_database_does_not_hold_up_the_review(metrics_db):
+    with metrics.track("검토"):
+        pass
+    other = sqlite3.connect(metrics_db)
+    other.execute("BEGIN EXCLUSIVE")
+    began = time.perf_counter()
+    with metrics.track("검토"):
+        pass
+    other.close()
+    assert time.perf_counter() - began < 2.5

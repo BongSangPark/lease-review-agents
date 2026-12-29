@@ -13,6 +13,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import anyio  # noqa: E402
 from fastapi import FastAPI, HTTPException, Query, Request  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
@@ -29,7 +30,24 @@ app = FastAPI(title="전월세 계약서 검토")
 FRESH = {"Cache-Control": "no-cache"}  # 저장해 두더라도 새 버전이 있는지 매번 확인한다
 APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon.svg": "image/svg+xml",
              "icon-180.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
+LOOKS = {"font-regular.woff2": "font/woff2", "font-bold.woff2": "font/woff2", "guide-a.webp": "image/webp", "guide-b.webp": "image/webp"}
+KEEP = {"Cache-Control": "max-age=604800"}  # 크고 잘 바뀌지 않는 글꼴과 그림
 _reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번에 하나씩 읽는다
+
+
+class ReviewStream(StreamingResponse):
+    """창을 닫아 연결이 끊겨도 바로 검토를 멈추고 기록을 남긴다. 기본 동작은 가비지 컬렉션 때까지 미뤄진다."""
+
+    def __init__(self, events, **options):
+        super().__init__(events, **options)
+        self.events = events
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(self.events.close)
 
 
 class ReviewRequest(BaseModel):
@@ -99,7 +117,7 @@ def review(request: ReviewRequest) -> StreamingResponse:
             message = {"node": "error", "message": "검토 중 서버 오류가 났습니다. 잠시 후 다시 시도해 주세요."}
             yield f"data: {json.dumps(message, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return ReviewStream(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
 def _read_files(files) -> dict:
@@ -183,6 +201,8 @@ def home() -> FileResponse:
 @app.get("/{name}")
 def app_file(name: str) -> FileResponse:
     """앱 설치에 필요한 파일."""
+    if name in LOOKS:
+        return FileResponse(ROOT / "public" / name, media_type=LOOKS[name], headers=KEEP)
     if name not in APP_FILES:
         raise HTTPException(404, "없는 주소입니다.")
     return FileResponse(ROOT / "public" / name, media_type=APP_FILES[name], headers=FRESH)
