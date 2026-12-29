@@ -39,7 +39,7 @@ def test_access_code_does_not_open_operations(client):
 
 def test_admin_reviews_without_the_access_code(client, monkeypatch):
     monkeypatch.setattr(server, "get_graph", lambda: build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD])))
-    body = {"text": "1. 조항", "code": ""}
+    body = {"text": "1. 월세 조건", "code": ""}
     assert client.post("/api/review", json=body).status_code == 403
     assert client.post("/api/extract", content="{}").status_code == 403
     login(client)

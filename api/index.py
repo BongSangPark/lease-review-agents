@@ -19,7 +19,7 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import admin, documents, feedback, metrics  # noqa: E402
+from agents import admin, documents, feedback, guard, metrics  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -81,6 +81,11 @@ def _check_code(request: Request, given: str) -> None:
         raise HTTPException(503, "서버에 접속 코드가 설정되지 않아 실시간 검토를 쓸 수 없습니다.")
     if not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(403, "접속 코드가 맞지 않습니다.")
+
+
+def _blocked(kind: str, error: guard.Blocked) -> HTTPException:
+    metrics.blocked(kind, error.reason)
+    return HTTPException(429 if error.reason == "비용 한도" else 422, str(error))
 
 
 def _read(path: Path):
@@ -145,7 +150,10 @@ def evaluation() -> dict:
 def review(request: ReviewRequest, http: Request) -> StreamingResponse:
     _check_code(http, request.code)
     try:
-        split_clauses(request.text)  # 스트림을 열기 전에 입력 오류를 알려 준다
+        guard.check(request.text, split_clauses(request.text))  # 스트림을 열기 전에 입력 오류를 알려 준다
+        guard.check_budget()
+    except guard.Blocked as error:
+        raise _blocked("검토", error)
     except ContractError as error:
         raise HTTPException(422, str(error))
 
@@ -176,6 +184,10 @@ def _read_files(files) -> dict:
 async def extract(request: Request) -> dict:
     """PDF나 사진에서 조항을 읽는다. 본문을 받기 전에 접속 코드부터 확인한다."""
     _check_code(request, unquote(request.headers.get("x-demo-code", "")))
+    try:
+        await run_in_threadpool(guard.check_budget)
+    except guard.Blocked as error:
+        raise _blocked("파일 읽기", error)
     if not _reading.acquire(blocking=False):
         raise HTTPException(429, "다른 파일을 읽는 중입니다. 잠시 후 다시 시도해 주세요.")
     try:
@@ -224,7 +236,7 @@ def operations(request: Request, days: int = Query(7, ge=1, le=metrics.KEEP_DAYS
     if not _is_admin(request):
         raise HTTPException(401, "관리자로 로그인해 주세요.")
     try:
-        return metrics.summary(days)
+        return {**metrics.summary(days), "daily_limit": guard.DAILY_LIMIT_USD}
     except Exception as error:  # noqa: BLE001
         log.error("operations failed: %s", type(error).__name__)
         raise HTTPException(503, "운영 기록을 읽지 못했습니다. 서버의 기록 파일을 확인해 주세요.")

@@ -8,6 +8,7 @@ import os
 import sqlite3
 import statistics
 import time
+from collections import Counter
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -116,13 +117,27 @@ def watch(events):
             since = time.perf_counter()
 
 
+def blocked(kind: str, reason: str) -> None:
+    """모델을 부르기 전에 막은 요청. 종류만 남긴다."""
+    _save(Run(kind, error=reason), time.time(), 0, "차단")
+
+
+def _today() -> datetime:
+    return datetime.now(SEOUL).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def spent_today() -> float:
+    with closing(_open()) as db:
+        return db.execute("SELECT coalesce(sum(cost), 0) FROM calls JOIN runs ON runs.id = run_id WHERE at >= ?",
+                          (_today().timestamp(),)).fetchone()[0]
+
+
 def summary(days: int) -> dict:
     """오늘을 포함한 최근 days일(서울 시간)의 집계."""
-    today = datetime.now(SEOUL).replace(hour=0, minute=0, second=0, microsecond=0)
-    start = today - timedelta(days=days - 1)
+    start = _today() - timedelta(days=days - 1)
     since = (start.timestamp(),)
     with closing(_open()) as db:
-        runs = [dict(r) for r in db.execute(
+        rows = [dict(r) for r in db.execute(
             "SELECT runs.*, (SELECT sum(cost) FROM calls WHERE run_id = runs.id) AS cost,"
             " (SELECT count(*) FROM calls WHERE run_id = runs.id AND cost IS NULL) AS unpriced"
             " FROM runs WHERE at >= ? ORDER BY at DESC, id DESC", since)]
@@ -133,6 +148,7 @@ def summary(days: int) -> dict:
             "SELECT model, count(*) AS calls, sum(input) AS input, sum(cached) AS cached, sum(output) AS output,"
             " round(sum(calls.seconds), 1) AS seconds, sum(cost) AS cost FROM calls JOIN runs ON runs.id = run_id"
             " WHERE at >= ? GROUP BY model ORDER BY sum(cost) DESC", since)]
+    runs = [r for r in rows if r["outcome"] != "차단"]
     daily = {f"{start + timedelta(days=i):%Y-%m-%d}": {"cost": 0.0, "runs": 0} for i in range(days)}
     for run in runs:
         day = daily.get(f"{datetime.fromtimestamp(run['at'], SEOUL):%Y-%m-%d}")
@@ -148,9 +164,11 @@ def summary(days: int) -> dict:
         "cost_per_review": sum(r["cost"] or 0 for r in reviews) / len(reviews) if reviews else None,
         "median_seconds": round(statistics.median(finished), 1) if finished else None,
         "clauses": sum(r["clauses"] for r in reviews), "reused": sum(r["reused"] for r in reviews),
+        "blocked": dict(Counter(r["error"] for r in rows if r["outcome"] == "차단").most_common()),
+        "today_cost": list(daily.values())[-1]["cost"],
         "daily": [{"date": date, **values} for date, values in daily.items()],
         "steps": [{"name": s["name"], "seconds": round(s["seconds"] / len(reviews), 1)} for s in steps],
         "models": models,
         "recent": [{k: r[k] for k in ("at", "kind", "outcome", "error", "clauses", "reused", "held", "seconds", "cost", "unpriced")}
-                   for r in runs[:RECENT]],
+                   for r in rows[:RECENT]],
     }

@@ -10,6 +10,8 @@ import time
 from collections import OrderedDict
 from hashlib import sha256
 
+from .guard import suspicious
+
 KEEP_SECONDS = 24 * 3600
 LIMIT = 1000
 
@@ -96,6 +98,9 @@ class Cache:
         return found[1] if found else None
 
     def put(self, clause: dict, draft: dict, evidence: list[str], clauses: list[dict], articles: dict) -> None:
+        # 한 조항에 숨긴 지시문이 다른 조항의 판정까지 바꿨을 수 있으므로 계약서 전체를 본다
+        if any(suspicious(c["text"]) for c in clauses):
+            return
         if not reusable(clause, draft, evidence, clauses, articles, self._common):
             return
         key = self._key(clause["text"])

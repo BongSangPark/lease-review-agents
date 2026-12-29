@@ -186,3 +186,28 @@ def test_two_first_requests_can_upgrade_the_file_at_once(metrics_db):
         old.close()
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(lambda _: metrics._open().close(), range(4)))
+
+
+def test_blocked_requests_are_counted_apart():
+    review(PricedEvaluator(c1=[GOOD], c2=[GOOD]))
+    metrics.blocked("검토", "지시문")
+    metrics.blocked("검토", "지시문")
+    metrics.blocked("파일 읽기", "비용 한도")
+    data = metrics.summary(1)
+    assert data["blocked"] == {"지시문": 2, "비용 한도": 1}
+    assert (data["runs"], data["reviews"], data["errors"]) == (1, 1, 0)  # 막은 요청은 평균과 오류율을 흐리지 않는다
+    assert data["cost_per_review"] == pytest.approx(0.004) and data["steps"][0]["name"] == "split"
+    assert [(r["outcome"], r["error"]) for r in data["recent"][:2]] == [("차단", "비용 한도"), ("차단", "지시문")]
+
+
+def test_only_todays_cost_counts_toward_the_limit(metrics_db):
+    assert metrics.spent_today() == 0
+    with metrics.track("파일 읽기") as run:
+        run.calls.append(("extract", CALL))
+    with sqlite3.connect(metrics_db) as db:
+        db.execute("UPDATE runs SET at = at - 86400")
+    db.close()
+    review(PricedEvaluator(c1=[GOOD], c2=[GOOD]))
+    assert metrics.spent_today() == pytest.approx(0.004)
+    data = metrics.summary(7)
+    assert data["today_cost"] == pytest.approx(0.004) and data["cost"] == pytest.approx(0.006)
