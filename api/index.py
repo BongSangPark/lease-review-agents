@@ -20,7 +20,7 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import admin, documents, feedback, guard, lawcheck, metrics  # noqa: E402
+from agents import admin, documents, feedback, guard, lawcheck, metrics, release  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -127,6 +127,20 @@ def admin_login(given: LoginRequest, request: Request, response: Response) -> di
 def admin_logout(response: Response) -> dict:
     response.delete_cookie(admin.COOKIE, path=os.getenv("PUBLIC_PATH") or "/")
     return {"admin": False}
+
+
+@app.get("/api/health")
+def health() -> dict:
+    """배포 직후 확인용. 키, 색인, 모델 설정에 문제가 있으면 503을 돌려준다. 모델은 부르지 않는다."""
+    try:
+        get_graph()
+        ready = release.evaluated_models() == (OPENAI_MODEL, CLAUDE_MODEL)
+    except Exception as error:  # noqa: BLE001
+        log.error("health failed: %s", type(error).__name__)
+        ready = False
+    if not ready:
+        raise HTTPException(503, "서비스가 준비되지 않았습니다.")
+    return {"ok": True, "version": release.version()}
 
 
 @app.get("/api/samples")

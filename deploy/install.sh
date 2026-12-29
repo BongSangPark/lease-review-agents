@@ -19,7 +19,12 @@ install -m 644 deploy/lease-review.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q lease-review.service
 systemctl restart lease-review.service
-curl --retry 20 --retry-delay 1 --retry-all-errors --fail -s -o /dev/null http://127.0.0.1:8780/api/samples
+# 접속만 되는지가 아니라, 방금 올린 버전이 모델과 색인을 읽고 답하는지 본다
+health=$(curl --retry 20 --retry-delay 1 --retry-all-errors --fail -s http://127.0.0.1:8780/api/health)
+case "$health" in
+    *"\"version\":\"$(cat VERSION)\""*) ;;
+    *) echo "실행 중인 버전이 올린 버전과 다릅니다: $health" >&2; exit 1 ;;
+esac
 
 install -m 644 deploy/nginx-location.conf /etc/nginx/snippets/lease-review.conf
 saved=""

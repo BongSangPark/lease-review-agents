@@ -1,11 +1,65 @@
 {
- "date": "2026-12-26",
+ "date": "2026-12-29",
  "openai_model": "gpt-6.1-terra",
  "claude_model": "claude-opus-5-6",
  "seconds": {
-  "jeonse": 49.1,
-  "wolse": 22.0,
-  "renewal": 28.0
+  "jeonse": 26.2,
+  "wolse": 22.3,
+  "renewal": 25.3
+ },
+ "fingerprint": "9f06dabce0ee8515",
+ "spent": {
+  "first": {
+   "jeonse": {
+    "seconds": 26.2,
+    "reused": 0,
+    "cost": 0.085
+   },
+   "wolse": {
+    "seconds": 22.3,
+    "reused": 0,
+    "cost": 0.0768
+   },
+   "renewal": {
+    "seconds": 25.3,
+    "reused": 0,
+    "cost": 0.0815
+   }
+  },
+  "again": {
+   "jeonse": {
+    "seconds": 19.6,
+    "reused": 6,
+    "cost": 0.0688
+   },
+   "wolse": {
+    "seconds": 6.6,
+    "reused": 7,
+    "cost": 0.0306
+   },
+   "renewal": {
+    "seconds": 15.3,
+    "reused": 4,
+    "cost": 0.0506
+   }
+  },
+  "edited": {
+   "jeonse": {
+    "seconds": 45.6,
+    "reused": 5,
+    "cost": 0.1239
+   },
+   "wolse": {
+    "seconds": 9.2,
+    "reused": 6,
+    "cost": 0.0364
+   },
+   "renewal": {
+    "seconds": 14.0,
+    "reused": 5,
+    "cost": 0.0424
+   }
+  }
  },
  "summary": {
   "draft": {
@@ -43,8 +97,8 @@
    },
    "accuracy_decided": {
     "hits": 23,
-    "total": 23,
-    "rate": 1.0
+    "total": 24,
+    "rate": 0.958
    },
    "illegal_recall": {
     "hits": 10,
@@ -57,9 +111,9 @@
     "rate": 0.0
    },
    "citation": {
-    "hits": 17,
+    "hits": 18,
     "total": 20,
-    "rate": 0.85
+    "rate": 0.9
    }
   },
   "retrieval": {
@@ -68,32 +122,32 @@
    "rate": 0.875
   },
   "first_pass": {
-   "hits": 23,
+   "hits": 24,
    "total": 24,
-   "rate": 0.958
+   "rate": 1.0
   },
   "final_pass": {
-   "hits": 23,
+   "hits": 24,
    "total": 24,
-   "rate": 0.958
+   "rate": 1.0
   },
   "held": {
-   "hits": 1,
+   "hits": 0,
    "total": 24,
-   "rate": 0.042
+   "rate": 0.0
   },
   "models": {
    "gpt-6.1-terra": {
-    "calls": 5,
-    "input": 21911,
-    "output": 3657,
-    "seconds": 50.0
+    "calls": 3,
+    "input": 17626,
+    "output": 3083,
+    "seconds": 42.8
    },
    "claude-opus-5-6": {
-    "calls": 5,
-    "input": 41501,
-    "output": 5877,
-    "seconds": 47.3
+    "calls": 3,
+    "input": 33634,
+    "output": 3785,
+    "seconds": 28.5
    }
   }
  },
@@ -110,9 +164,9 @@
    "final_citations": [],
    "retrieved": [
     "주택임대차보호법 제6조의3",
-    "주택임대차보호법 제3조의7",
     "주택임대차보호법 제6조의2",
     "주택임대차보호법 시행령 제11조",
+    "주택임대차보호법 제13조",
     "주택임대차보호법 제10조",
     "민법 제652조"
    ],
@@ -187,8 +241,10 @@
    "draft_citations": [
     "주택임대차보호법 제3조"
    ],
-   "final": "판단 보류",
-   "final_citations": [],
+   "final": "주의",
+   "final_citations": [
+    "주택임대차보호법 제3조"
+   ],
    "retrieved": [
     "민법 제630조",
     "민법 제637조",
@@ -197,8 +253,8 @@
     "주택임대차보호법 제10조",
     "민법 제652조"
    ],
-   "attempts": 3,
-   "first_passed": false
+   "attempts": 1,
+   "first_passed": true
   },
   {
    "sample": "jeonse",
@@ -709,15 +765,9 @@
    "expected": "주의",
    "expected_articles": [],
    "draft": "주의",
-   "draft_citations": [
-    "민법 제623조",
-    "민법 제652조"
-   ],
+   "draft_citations": [],
    "final": "주의",
-   "final_citations": [
-    "민법 제623조",
-    "민법 제652조"
-   ],
+   "final_citations": [],
    "retrieved": [
     "주택임대차보호법 제3조",
     "주택임대차보호법 제6조의2",
