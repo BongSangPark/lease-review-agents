@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>개선 전후 비교 - 전월세 계약서 검토 AI</title>
+<style>
+@font-face{font-family:NSR;src:url(../public/font-regular.woff2);font-weight:400}@font-face{font-family:NSR;src:url(../public/font-bold.woff2);font-weight:700}
+@page{size:1600px 900px;margin:0}*{box-sizing:border-box}
+body{margin:0;width:1600px;height:900px;padding:46px 64px 0;background:#fff;color:#26324a;font:400 21px/1.45 NSR,"Malgun Gothic",sans-serif;-webkit-print-color-adjust:exact}
+h1{font-size:40px;line-height:1.25;margin:0 0 6px}.sub{color:#5a6680;margin:0 0 24px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:52px}h2{font-size:23px;margin:0 0 6px}
+table{width:100%;border-collapse:collapse}th{font-weight:400;color:#5a6680;font-size:18px;text-align:left;padding:6px 0;border-bottom:2px solid #26324a}
+td{padding:11px 0;border-bottom:1px solid #dde5ef;vertical-align:top}td+td,th+th{padding-left:18px}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.old{color:#5a6680}b{font-weight:700}.good{color:#00721a;font-weight:700}
+small{display:block;color:#5a6680;font-size:17px}
+.note{margin-top:22px;color:#5a6680;font-size:17px;line-height:1.55}
+</style>
+<h1>정확도는 그대로 두고, 같은 계약서의 재검토 비용을 38% 줄였습니다</h1>
+<p class="sub">전월세 계약서 검토 AI · 운영 최적화 전후 · 2026-12-29 측정</p>
+<div class="cols">
+<section><h2>비용 · 시간 · 정확도 <small style="display:inline">계약서 한 건 평균</small></h2>
+<table><tr><th>항목<th class="n">개선 전<th class="n">개선 후<th class="n">변화</tr>
+<tr><td>같은 계약서 재검토<small>비용</small><td class="n old">$0.081<td class="n"><b>$0.050</b><td class="n good">38% 감소</tr>
+<tr><td>같은 계약서 재검토<small>시간</small><td class="n old">24.6초<td class="n"><b>13.8초</b><td class="n good">44% 감소</tr>
+<tr><td>한 조항만 고쳐 재검토<small>비용</small><td class="n old">$0.081<td class="n"><b>$0.068</b><td class="n good">17% 감소</tr>
+<tr><td>한 조항만 고쳐 재검토<small>시간</small><td class="n old">24.6초<td class="n"><b>22.9초</b><td class="n good">7% 감소</tr>
+<tr><td>첫 검토<small>비용 · 시간</small><td class="n old">$0.081 · 24.6초<td class="n">$0.081 · 24.6초<td class="n">같음</tr>
+<tr><td>판정 정확도<td class="n old">23/24<td class="n">23/24<td class="n">같음</tr>
+<tr><td>위법 조항 발견<td class="n old">10/11<td class="n">10/11<td class="n">같음</tr></table></section>
+<section><h2>안전 · 유지보수</h2>
+<table><tr><th>항목<th>개선 전<th>개선 후</tr>
+<tr><td>비용·시간·오류<td class="old">기록 없음<td><b>검토마다 자동 기록</b></tr>
+<tr><td>계약서 아닌 글, 지시문<td class="old">AI에 그대로 전달<td><b>AI를 부르기 전에 차단</b><small>막은 요청의 비용 $0</small></tr>
+<tr><td>하루 비용 한도<td class="old">없음<td><b>2달러</b></tr>
+<tr><td>법 개정 확인<td class="old">없음<td><b>하루 한 번 자동 비교</b><small>법제처 공식 MCP, 조문 64개</small></tr>
+<tr><td>배포 전 품질 확인<td class="old">없음<td><b>기준 미달이면 배포 차단</b><small>정확도 90%, 위법 발견 90%</small></tr>
+<tr><td>배포 실패<td class="old">직접 복구<td><b>이전 버전으로 자동 복구</b><small>고장 시험에서 약 26초 만에 정상화</small></tr>
+<tr><td>자동 테스트<td class="old">91개<td><b>273개</b></tr></table></section>
+</div>
+<p class="note">가상 계약서 3부(24개 조항)를 조건마다 한 번씩 잰 값이라 실행마다 달라질 수 있습니다. 모델과 프롬프트는 바꾸지 않았습니다. 개선 전에는 재검토도 처음부터 판정했으므로 첫 검토 값을 기준으로 삼았습니다. 개선 전 코드의 실측값은 $0.105 · 34.0초였지만, 한 조항을 우연히 세 번 다시 쓴 결과라 개선 효과로 세지 않았습니다.</p>
