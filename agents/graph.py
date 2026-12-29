@@ -81,7 +81,8 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
             result, usage = reviewer(tasks(state, pending(state)), index.articles)
         except Exception as error:  # noqa: BLE001 — 어떤 모델 오류든 남은 조항만 보류한다
             log.warning("review failed: %s", type(error).__name__)
-            return {"attempt": attempt, "error": f"작성 모델 오류 ({type(error).__name__})", "next": "hold"}
+            return {"attempt": attempt, "error": f"작성 모델 오류 ({type(error).__name__})",
+                    "usage": getattr(error, "usage", []), "next": "hold"}
         drafts = dict(state["drafts"])
         for clause in pending(state):
             drafts[clause["id"]] = result.get(clause["id"])
@@ -104,7 +105,8 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
                 result, usage = evaluator(tasks(state, to_ask), index.articles)
             except Exception as exc:  # noqa: BLE001
                 log.warning("evaluate failed: %s", type(exc).__name__)
-                result, error = {}, f"평가 모델 오류 ({type(exc).__name__})"
+                result, usage = {}, getattr(exc, "usage", [])
+                error = f"평가 모델 오류 ({type(exc).__name__})"
             for clause in to_ask:
                 item = result.get(clause["id"])
                 checks[clause["id"]] = (

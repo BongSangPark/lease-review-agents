@@ -1,6 +1,7 @@
 import pytest
 
 from agents.graph import build_graph, check_citations, stream_events
+from agents.models import ModelError
 from agents.retrieval import ALWAYS
 
 GOOD = {"verdict_correct": True, "grounded": True, "citations_relevant": True,
@@ -106,6 +107,15 @@ def test_evaluator_error_keeps_clauses_already_passed():
             return super().__call__(tasks, articles)
     state, _ = run(Reviewer(), Flaky(c1=[GOOD], c2=[BAD]))
     assert [r["status"] for r in state["report"]] == ["통과", "보류"]
+
+
+def test_tokens_spent_on_unusable_answers_are_kept():
+    def refused(tasks, articles):
+        raise ModelError("x", [{"model": "m"}])
+    state, _ = run(refused, Evaluator())
+    assert state["usage"] == [{"model": "m"}] and all(r["status"] == "보류" for r in state["report"])
+    state, _ = run(Reviewer(), refused)
+    assert state["usage"] == [{"model": "o"}, {"model": "m"}] and all(r["status"] == "보류" for r in state["report"])
 
 
 @pytest.mark.parametrize("draft,ok", [

@@ -12,7 +12,11 @@ from . import config
 
 
 class ModelError(RuntimeError):
-    """모델이 쓸 수 있는 결과를 주지 못했다."""
+    """모델이 쓸 수 있는 결과를 주지 못했다. 그래도 토큰은 썼으므로 사용량을 함께 넘긴다."""
+
+    def __init__(self, message: str, usage: list[dict]):
+        super().__init__(message)
+        self.usage = usage
 
 
 class Review(BaseModel):
@@ -94,6 +98,15 @@ def _clause(task: dict, with_draft: bool) -> str:
     return "\n".join(parts) + "\n</조항>"
 
 
+def call_record(raw, model: str, started: float) -> dict:
+    tokens = raw.usage_metadata or {}
+    return {
+        "model": model, "seconds": round(time.perf_counter() - started, 1),
+        "input": tokens.get("input_tokens", 0), "output": tokens.get("output_tokens", 0),
+        "cached": (tokens.get("input_token_details") or {}).get("cache_read") or 0,
+    }
+
+
 def _run(chain, inputs: dict, model: str) -> tuple[dict[str, dict], list[dict]]:
     """결과를 조항 id별로 돌려준다. 거부·형식 오류는 한 번만 다시 요청한다."""
     usage, problem = [], ""
@@ -101,16 +114,12 @@ def _run(chain, inputs: dict, model: str) -> tuple[dict[str, dict], list[dict]]:
         started = time.perf_counter()
         result = chain.invoke(inputs)
         raw = result["raw"]
-        tokens = raw.usage_metadata or {}
-        usage.append({
-            "model": model, "seconds": round(time.perf_counter() - started, 1),
-            "input": tokens.get("input_tokens", 0), "output": tokens.get("output_tokens", 0),
-        })
+        usage.append(call_record(raw, model, started))
         stop = raw.response_metadata.get("stop_reason")
         if result["parsed"] is not None and stop not in ("refusal", "schema_enforcement_failed", "max_tokens"):
             return {item.clause_id: item.model_dump() for item in result["parsed"].items}, usage
         problem = str(stop or result["parsing_error"])
-    raise ModelError(f"{model} 응답을 사용할 수 없습니다: {problem[:200]}")
+    raise ModelError(f"{model} 응답을 사용할 수 없습니다: {problem[:200]}", usage)
 
 
 class OpenAIReviewer:
