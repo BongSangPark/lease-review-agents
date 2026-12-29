@@ -6,41 +6,43 @@
 <title>운영 현황 - 전월세 계약서 검토</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#191919" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#1b212b" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="icon.svg">
 <style>
-:root{color-scheme:light;--page:#f3f4f1;--surface:#fff;--ink:#191919;--ink2:#5d5f5a;--line:#d9dbd4;--mark:#257de0;
---bad:#c92f30;--warn:#8a5d00;--good:#00721a;--bad-bg:#fdeceb;--warn-bg:#fdf3dc;--good-bg:#e8f5e9;--hold-bg:#ecede9}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111210;--surface:#191919;--ink:#efefef;--ink2:#a5a7a1;--line:#363833;--mark:#338ced;
---bad:#ff8f8c;--warn:#f0bd55;--good:#6fd580;--bad-bg:#3a1c1c;--warn-bg:#352b14;--good-bg:#16301b;--hold-bg:#2a2b28}}
+@font-face{font-family:"NanumSquareRound";src:url(font-regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"NanumSquareRound";src:url(font-bold.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:light;--page:#f3f7fc;--surface:#fff;--ink:#26324a;--ink2:#5a6680;--line:#dde5ef;--btn:#1f6fd0;--act:#eef4fc;--shade:0 3px 14px rgb(38 70 120/.07);--mark:#257de0;
+--bad:#c92f30;--warn:#8a5d00;--good:#00721a;--bad-bg:#fdeceb;--warn-bg:#fdf3dc;--good-bg:#e8f5e9;--hold-bg:#e9eef5}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#12161d;--surface:#1b212b;--ink:#eef1f6;--ink2:#a9b3c3;--line:#303a48;--btn:#1f6fd0;--act:#1d3150;--shade:none;--mark:#338ced;
+--bad:#ff8f8c;--warn:#f0bd55;--good:#6fd580;--bad-bg:#3a1c1c;--warn-bg:#352b14;--good-bg:#16301b;--hold-bg:#2a323f}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.65 NanumSquareRound,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--mark);outline-offset:2px}
 header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:16px 28px;background:var(--surface);border-bottom:1px solid var(--line)}
-h1{font-size:20px;margin:0;letter-spacing:-.02em}
+h1{font-size:20px;margin:0}
 h2{font-size:17px;margin:0 0 2px}
 header a{margin-left:auto;color:inherit;font-size:15px}
 main{max-width:1100px;margin:0 auto;padding:24px 28px 64px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:18px 20px;margin-bottom:16px}
 .login{max-width:420px;margin:32px auto}
 .login label{display:block;font-weight:700;font-size:14px}
-.login input{width:100%;border:1px solid var(--line);border-radius:6px;padding:9px 10px;margin:4px 0 12px;background:var(--surface)}
-.go{width:100%;border:0;border-radius:6px;padding:11px;background:var(--ink);color:var(--surface);font-weight:700;cursor:pointer}
+.login input{width:100%;border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:4px 0 12px;background:var(--surface)}
+.go{width:100%;border:0;border-radius:99px;padding:12px;background:var(--btn);color:#fff;font-weight:700;cursor:pointer}
 .go:disabled{opacity:.5;cursor:default}
 .muted{color:var(--ink2);font-size:14px;margin:0 0 14px}
 .error{color:var(--bad);font-size:15px;margin:10px 0 0}
 .bar-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:16px}
-.bar-row button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 14px;cursor:pointer}
-.bar-row button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+.bar-row button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 14px;cursor:pointer}
+.bar-row button[aria-pressed=true]{border-color:var(--btn);background:var(--act);font-weight:700}
 .bar-row span{margin-left:auto;font-size:14px;color:var(--ink2)}
 #data[aria-busy=true]{opacity:.5}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:14px 18px}
 .tile p{margin:0;font-size:14px;color:var(--ink2)}
-.tile strong{display:block;font-size:28px;line-height:1.35;letter-spacing:-.02em}
-.note{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px;margin:0 0 16px;font-size:15px}
+.tile strong{display:block;font-size:28px;line-height:1.35}
+.note{background:var(--warn-bg);color:var(--warn);border-radius:14px;padding:10px 14px;margin:0 0 16px;font-size:15px}
 .plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;height:180px;margin-top:10px}
 .ticks{position:relative;min-width:44px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .ticks span{position:absolute;right:0;transform:translateY(50%)}
@@ -59,11 +61,11 @@ table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:14px;color:var(--ink2)}
 .n{text-align:right;font-variant-numeric:tabular-nums}
-.chip{border-radius:5px;padding:1px 8px;font-weight:700;font-size:14px;background:var(--hold-bg)}
+.chip{border-radius:99px;padding:1px 11px;font-weight:700;font-size:14px;background:var(--hold-bg)}
 .chip.good{background:var(--good-bg);color:var(--good)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}
 details{margin-top:12px}
 summary{cursor:pointer;font-size:14px;color:var(--ink2)}
-#tip{position:fixed;z-index:2;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:6px;padding:6px 10px;font-size:14px;line-height:1.4}
+#tip{position:fixed;z-index:2;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:10px;padding:6px 12px;font-size:14px;line-height:1.4}
 #tip b{display:block}
 @media (max-width:760px){main,header{padding-left:16px;padding-right:16px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile strong{font-size:24px}.step{grid-template-columns:96px minmax(0,1fr)}.bar-row span{margin-left:0;flex-basis:100%}}
 </style>
@@ -155,7 +157,7 @@ function draw(d) {
     tile("검토 1건당 비용", d.cost_per_review === null ? "-" : money(d.cost_per_review), `전체 ${money(d.cost)}`),
     tile("검토 시간", secs(d.median_seconds), "끝까지 마친 검토의 중앙값"))];
   if (d.unpriced) parts.push(el("p", {className: "note"}, `단가를 모르는 모델 호출이 ${count(d.unpriced)}번 있어 실제 비용은 더 큽니다. agents/pricing.py에 단가를 추가해 주세요.`));
-  if (!d.runs) parts.push(el("div", {className: "panel"}, el("p", {className: "muted", style: "margin:0"}, "이 기간에는 기록이 없습니다. 계약서를 검토하면 여기에 자동으로 나타납니다. 저장된 샘플 보기는 모델을 부르지 않아 기록하지 않습니다.")));
+  if (!d.runs) parts.push(el("div", {className: "panel"}, el("p", {className: "muted", style: "margin:0"}, "이 기간에는 기록이 없습니다. 계약서를 검토하면 여기에 자동으로 나타납니다. 예시 보기는 모델을 부르지 않아 기록하지 않습니다.")));
   else {
     if (d.days > 1) parts.push(daily(d.daily));
     if (d.steps.length) parts.push(steps(d.steps));

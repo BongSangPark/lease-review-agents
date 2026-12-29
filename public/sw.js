@@ -2,7 +2,7 @@
 // 연결이 없을 때도 화면과 저장된 샘플 결과를 볼 수 있게 한다. 연결되면 항상 새로 받는다.
 // 사용자가 입력하거나 올린 내용은 POST로만 오가므로 여기에 남지 않는다.
 const CACHE = "lease-review-1";
-const FILES = ["./", "manifest.webmanifest", "icon.svg", "icon-192.png", "api/samples", "api/eval"].map(path => new URL(path, registration.scope).pathname);
+const FILES = ["./", "manifest.webmanifest", "icon.svg", "icon-192.png", "font-regular.woff2", "font-bold.woff2", "guide-a.webp", "guide-b.webp", "api/samples", "api/eval"].map(path => new URL(path, registration.scope).pathname);
 const RECORDED = new URL("api/recorded/", registration.scope).pathname;
 
 addEventListener("install", event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => skipWaiting())));

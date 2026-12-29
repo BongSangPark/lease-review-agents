@@ -174,4 +174,6 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 출처
 
+글꼴: 나눔스퀘어라운드(네이버, SIL OFL 1.1, [`public/font-OFL.txt`](public/font-OFL.txt)). 안내원 그림: OpenAI `gpt-image-2.6-flare`로 만든 가상 인물.
+
 법령 원문: [국가법령정보센터](https://www.law.go.kr). 시행일은 `data/laws/` 각 파일의 첫 줄에 있습니다.

@@ -42,3 +42,16 @@ def test_worker_never_keeps_what_the_user_sends():
 @pytest.mark.parametrize("name", ["index.html", "..%2F.env", ".env", "api"])
 def test_other_files_are_not_served(name):
     assert client.get("/" + name).status_code == 404
+
+
+def test_fonts_and_pictures_used_by_the_pages_are_served():
+    pages = PAGE.text + client.get("/ops").text
+    names = set(re.findall(r'(?:url\(|src=")([\w-]+\.(?:woff2|webp))', pages))
+    assert len(names) == 4
+    for name in names:
+        response = client.get("/" + name)
+        assert response.status_code == 200 and response.headers["cache-control"] == "max-age=604800"
+
+
+def test_page_does_not_start_with_an_example_contract():
+    assert re.search(r'<textarea id="text"[^>]*></textarea>', PAGE.text) and 'value = info.samples[0]' not in PAGE.text
