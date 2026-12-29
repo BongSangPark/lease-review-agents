@@ -13,12 +13,12 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi import FastAPI, HTTPException, Query, Request  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import documents, feedback  # noqa: E402
+from agents import documents, feedback, metrics  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -92,7 +92,7 @@ def review(request: ReviewRequest) -> StreamingResponse:
 
     def stream():
         try:
-            for event in stream_events(get_graph(), request.text):
+            for event in metrics.watch(stream_events(get_graph(), request.text)):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as error:  # noqa: BLE001 — 계약서 본문이 섞일 수 있어 종류만 남긴다
             log.error("review stream failed: %s", type(error).__name__)
@@ -100,6 +100,17 @@ def review(request: ReviewRequest) -> StreamingResponse:
             yield f"data: {json.dumps(message, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+def _read_files(files) -> dict:
+    decoded, usage = documents.decode(files), []
+    with metrics.track("파일 읽기") as run:
+        try:
+            result = documents.read_contract(decoded, usage)
+        finally:
+            run.calls += [("extract", call) for call in usage]
+        run.clauses = result["clauses"]
+    return result
 
 
 @app.post("/api/extract")
@@ -119,7 +130,7 @@ async def extract(request: Request) -> dict:
         except (ValueError, KeyError, TypeError):
             raise HTTPException(422, "요청 형식이 맞지 않습니다.")
         del body
-        return await run_in_threadpool(lambda: documents.read_contract(documents.decode(files)))
+        return await run_in_threadpool(_read_files, files)
     except ContractError as error:
         raise HTTPException(422, str(error))
     except HTTPException:
@@ -147,6 +158,21 @@ def send_feedback(message: FeedbackRequest, request: Request) -> dict:
         log.error("feedback failed: %s", type(error).__name__)
         raise HTTPException(502, "문의를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.")
     return {"ok": True}
+
+
+@app.get("/api/ops")
+def operations(request: Request, days: int = Query(7, ge=1, le=metrics.KEEP_DAYS)) -> dict:
+    _check_code(unquote(request.headers.get("x-demo-code", "")))
+    try:
+        return metrics.summary(days)
+    except Exception as error:  # noqa: BLE001
+        log.error("operations failed: %s", type(error).__name__)
+        raise HTTPException(503, "운영 기록을 읽지 못했습니다. 서버의 기록 파일을 확인해 주세요.")
+
+
+@app.get("/ops")
+def operations_page() -> FileResponse:
+    return FileResponse(ROOT / "public" / "ops.html", headers=FRESH)
 
 
 @app.get("/")

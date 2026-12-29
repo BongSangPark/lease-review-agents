@@ -4,6 +4,7 @@ import base64
 import binascii
 import re
 import threading
+import time
 
 import pypdfium2 as pdfium
 from langchain_openai import ChatOpenAI
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import config
 from .contract import NUMBER, SPECIAL, ContractError, find_clauses, mask_pii
+from .models import call_record
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PHOTOS = 5
@@ -91,7 +93,8 @@ def pdf_text(data: bytes) -> str | None:
     return "\n".join(pages)
 
 
-def transcribe(files: list[tuple[str, bytes]]) -> str:
+def transcribe(files: list[tuple[str, bytes]], usage: list[dict]) -> str:
+    """사용한 토큰은 usage에 더한다. 뒤에서 조항을 못 찾아도 비용은 들었기 때문이다."""
     content: list[dict] = [{"type": "text", "text": PROMPT}]
     for kind, data in files:
         encoded = base64.b64encode(data).decode()
@@ -100,8 +103,12 @@ def transcribe(files: list[tuple[str, bytes]]) -> str:
         else:
             content.append({"type": "image_url", "image_url": {"url": f"data:{kind};base64,{encoded}", "detail": "high"}})
     model = ChatOpenAI(model=config.OPENAI_MODEL, timeout=120, max_retries=1)
-    result = model.with_structured_output(Transcript, method="json_schema").invoke([("human", content)])
-    return result.text if result else ""
+    started = time.perf_counter()
+    result = model.with_structured_output(Transcript, method="json_schema", include_raw=True).invoke([("human", content)])
+    usage.append(call_record(result["raw"], config.OPENAI_MODEL, started))
+    if result["parsing_error"]:
+        raise result["parsing_error"]
+    return result["parsed"].text if result["parsed"] else ""
 
 
 def tidy(text: str) -> str:
@@ -126,10 +133,10 @@ def tidy(text: str) -> str:
     return mask_pii("\n".join(joined))
 
 
-def read_contract(files: list[tuple[str, bytes]]) -> dict:
+def read_contract(files: list[tuple[str, bytes]], usage: list[dict] | None = None) -> dict:
     text = pdf_text(files[0][1]) if files[0][0] == "application/pdf" else None
     by = "pdf" if text is not None else "model"
-    text = tidy(text if text is not None else transcribe(files))
+    text = tidy(text if text is not None else transcribe(files, [] if usage is None else usage))
     count = len(find_clauses(text))
     if not count:
         raise ContractError("계약 조항을 찾지 못했습니다. 글자가 잘 보이는 파일인지 확인해 주세요.")

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 import api.index as server
 from agents.graph import build_graph
 from tests.test_graph import GOOD, Evaluator, Index, Reviewer
+from tests.test_metrics import Priced, PricedEvaluator
 
 client = TestClient(server.app)
 BODY = {"text": "1. 전입신고를 하지 않는다.", "code": "open"}
@@ -62,3 +63,29 @@ def test_samples_do_not_reveal_the_answer_key():
 @pytest.mark.parametrize("name", ["none", "..%2Fsamples%2Fsamples", "A"])
 def test_unknown_recording_is_404(name):
     assert client.get(f"/api/recorded/{name}").status_code == 404
+
+
+def ops(days=1, code="open"):
+    return client.get(f"/api/ops?days={days}", headers={"x-demo-code": code})
+
+
+def test_review_shows_up_in_operations(monkeypatch):
+    use(monkeypatch, build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD])))
+    client.post("/api/review", json=BODY)
+    data = ops().json()
+    assert data["runs"] == 1 and data["recent"][0]["kind"] == "검토"
+
+
+@pytest.mark.parametrize("given", ["", "wrong", "%ED%95%9C"])
+def test_operations_need_the_code(given):
+    assert ops(code=given).status_code == 403
+
+
+@pytest.mark.parametrize("days", [0, 91, "x"])
+def test_operations_period_is_limited(days):
+    assert ops(days).status_code == 422
+
+
+def test_operations_page_is_served():
+    response = client.get("/ops")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-cache"
