@@ -6,7 +6,7 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .cache import REFERENCE
+from .cache import leans
 from .config import MAX_ATTEMPTS
 from .contract import split_clauses
 from .retrieval import ALWAYS
@@ -62,7 +62,7 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS, ca
             **clause, "evidence": state["evidence"][clause["id"]],
             "draft": state.get("drafts", {}).get(clause["id"]),
             "feedback": state.get("checks", {}).get(clause["id"], {}).get("feedback", ""),
-            **({"contract": contract} if alone and REFERENCE.search(clause["text"]) else {}),
+            **({"contract": contract} if alone and leans(clause["text"]) else {}),
         } for clause in clauses]
 
     def split(state):

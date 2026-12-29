@@ -14,12 +14,20 @@ KEEP_SECONDS = 24 * 3600
 LIMIT = 1000
 
 # 다른 조항이나 붙임 문서에 기대는 말. 넓게 잡는다. 잘못 걸려도 한 번 더 검토할 뿐이다.
-REFERENCE = re.compile(
+_REFERENCE = re.compile(
     r"\d+\s*[조항]|제\s*\d+\s*호|[①-⑳]|조항|특약"
     r"|(?<![가-힣])[전본동이]\s?[조항호](?:$|[^가-힣]|[의에을를은는이가과와])"
     r"|(?<![가-힣])위(?:의|와|에|항|조|호|\s)|(?<![가-힣])앞|(?<![가-힣0-9])동\s"
     r"|^\s*(?:이|그|이를|이에|이와|그러나|그러한|다만|단|또한)[\s,]"
     r"|상기|전술|아래|다음|별지|별첨|첨부|해당|당해")
+
+# "민법 제623조"는 계약서의 조항이 아니라 법률을 가리킨다
+_LAW = re.compile(r"(?:주택임대차보호법|민법|시행령)\s*제?\s*\d+\s*조(?:의\s*\d+)?(?:\s*제?\s*\d+\s*[항호])*")
+
+
+def leans(text: str) -> bool:
+    """다른 조항을 봐야 뜻을 알 수 있는 문장인가."""
+    return bool(_REFERENCE.search(_LAW.sub("법률", text)))
 
 
 def _numbers(text: str) -> set[str]:
@@ -34,7 +42,7 @@ def _pieces(text: str) -> set[str]:
 
 def reusable(clause: dict, draft: dict, evidence: list[str], clauses: list[dict], articles: dict, common: str = "") -> bool:
     """이 판정을 다른 계약서에 그대로 써도 되는가."""
-    if REFERENCE.search(clause["text"]):
+    if leans(clause["text"]):
         return False
     written = f"{draft['reason']} {draft['suggestion']}"
     law = " ".join(f"{i} {articles[i]['title']} {articles[i]['text']}" for i in evidence)
