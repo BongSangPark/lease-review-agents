@@ -278,7 +278,7 @@ $("#login-form").onsubmit = async e => {
     const res = await fetch("api/admin/login", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({id:$("#login-id").value, password:$("#login-pw").value})});
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "로그인하지 못했습니다.");
-    $("#login-form").reset(); $("#login").close(); admin = true; wantsCode = false; fail(""); layout(); refresh();
+    $("#login-form").reset(); $("#login").close(); admin = true; wantsCode = false; fail(""); layout(); refresh(); scrollTo(0, 0);
   } catch (err) { $("#login-error").textContent = err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message; $("#login-error").hidden = false; }
   finally { $("#login-go").disabled = false; }
 };
