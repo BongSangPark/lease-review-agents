@@ -45,10 +45,13 @@ class Run:
     error: str = ""
 
 
-def _open() -> sqlite3.Connection:
+def path() -> Path:
     folder = os.getenv("STATE_DIRECTORY")  # systemd의 StateDirectory
-    path = os.getenv("METRICS_DB") or (Path(folder) if folder else ROOT) / "metrics.sqlite"
-    db = sqlite3.connect(path, timeout=1)
+    return Path(os.getenv("METRICS_DB") or (Path(folder) if folder else ROOT) / "metrics.sqlite")
+
+
+def _open() -> sqlite3.Connection:
+    db = sqlite3.connect(path(), timeout=1)
     try:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")

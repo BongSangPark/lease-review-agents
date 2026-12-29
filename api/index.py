@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -19,14 +20,24 @@ from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import admin, documents, feedback, guard, metrics  # noqa: E402
+from agents import admin, documents, feedback, guard, lawcheck, metrics  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
 from agents.service import contract_text, get_graph  # noqa: E402
 
 log = logging.getLogger(__name__)
-app = FastAPI(title="전월세 계약서 검토")
+
+
+@asynccontextmanager
+async def _life(_: FastAPI):
+    stop = threading.Event()
+    threading.Thread(target=lawcheck.watch, args=(stop,), daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="전월세 계약서 검토", lifespan=_life)
 FRESH = {"Cache-Control": "no-cache"}  # 저장해 두더라도 새 버전이 있는지 매번 확인한다
 APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon.svg": "image/svg+xml",
              "icon-180.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
@@ -236,10 +247,20 @@ def operations(request: Request, days: int = Query(7, ge=1, le=metrics.KEEP_DAYS
     if not _is_admin(request):
         raise HTTPException(401, "관리자로 로그인해 주세요.")
     try:
-        return {**metrics.summary(days), "daily_limit": guard.DAILY_LIMIT_USD}
+        return {**metrics.summary(days), "daily_limit": guard.DAILY_LIMIT_USD, "law_check": lawcheck.load()}
     except Exception as error:  # noqa: BLE001
         log.error("operations failed: %s", type(error).__name__)
         raise HTTPException(503, "운영 기록을 읽지 못했습니다. 서버의 기록 파일을 확인해 주세요.")
+
+
+@app.post("/api/ops/laws")
+def check_laws(request: Request) -> dict:
+    if not _is_admin(request):
+        raise HTTPException(401, "관리자로 로그인해 주세요.")
+    try:
+        return lawcheck.run(lawcheck.articles())
+    except lawcheck.Busy:
+        raise HTTPException(409, "이미 확인하고 있습니다. 잠시 뒤 새로고침해 주세요.")
 
 
 @app.get("/ops")

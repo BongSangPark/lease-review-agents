@@ -10,3 +10,4 @@ __pycache__/
 demo/frames*/
 demo/frames/
 metrics.sqlite*
+law-check.*

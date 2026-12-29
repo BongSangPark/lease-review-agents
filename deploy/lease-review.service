@@ -17,7 +17,7 @@ ExecStart=/opt/lease-review/venv/bin/python -m uvicorn api.index:app --host 127.
 MemoryMax=320M
 OOMScoreAdjust=800
 CPUWeight=50
-# 운영 기록(metrics.sqlite)만 여기에 쓴다
+# 운영 기록(metrics.sqlite)과 법령 확인 결과(law-check.json)만 여기에 쓴다
 StateDirectory=lease-review
 StateDirectoryMode=0700
 NoNewPrivileges=true

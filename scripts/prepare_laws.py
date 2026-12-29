@@ -8,15 +8,13 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from agents.lawcheck import COVERED  # noqa: E402
+
 OUT = Path(__file__).resolve().parent.parent / "data" / "laws"
 ARTICLE = re.compile(r"^제(\d+)조(?:의(\d+))?\(")
 
-# 계약 조항 검토와 무관한 위원회 조직·조정 절차 조문은 뺀다
-SOURCES = {
-    "주택임대차보호법": ("주택임대차보호법", lambda n: n <= 13 or n == 30),
-    "주택임대차보호법시행령": ("주택임대차보호법 시행령", lambda n: 8 <= n <= 11),
-    "민법": ("민법", lambda n: 618 <= n <= 654),
-}
+SOURCES = {title.replace(" ", ""): (title, keep) for title, keep in COVERED.items()}
 NOTE = re.compile(r"\s*<(?:개정|신설)[^>]*>|^\[(?:전문개정|본조신설|제목개정|제\d+조)[^\n]*\]\s*$", re.MULTILINE)
 
 
