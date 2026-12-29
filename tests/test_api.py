@@ -68,25 +68,21 @@ def test_unknown_recording_is_404(name):
     assert client.get(f"/api/recorded/{name}").status_code == 404
 
 
-def ops(days=1, code="open"):
-    return client.get(f"/api/ops?days={days}", headers={"x-demo-code": code})
+@pytest.fixture
+def as_admin(monkeypatch):
+    monkeypatch.setattr(server.admin, "valid", lambda token: True)
 
 
-def test_review_shows_up_in_operations(monkeypatch):
+def test_review_shows_up_in_operations(monkeypatch, as_admin):
     use(monkeypatch, build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD])))
     client.post("/api/review", json=BODY)
-    data = ops().json()
+    data = client.get("/api/ops?days=1").json()
     assert data["runs"] == 1 and data["recent"][0]["kind"] == "검토"
 
 
-@pytest.mark.parametrize("given", ["", "wrong", "%ED%95%9C"])
-def test_operations_need_the_code(given):
-    assert ops(code=given).status_code == 403
-
-
 @pytest.mark.parametrize("days", [0, 91, "x"])
-def test_operations_period_is_limited(days):
-    assert ops(days).status_code == 422
+def test_operations_period_is_limited(days, as_admin):
+    assert client.get(f"/api/ops?days={days}").status_code == 422
 
 
 def test_operations_page_is_served():

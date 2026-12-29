@@ -73,10 +73,13 @@ summary{cursor:pointer;font-size:14px;color:var(--ink2)}
 <body>
 <header><h1>운영 현황</h1><a href="./">계약서 검토로 돌아가기</a></header>
 <main>
-  <form class="panel login" id="login">
-    <label for="code">접속 코드</label>
-    <input id="code" type="password" autocomplete="off" required>
-    <button class="go" id="enter">운영 현황 보기</button>
+  <form class="panel login" id="login" hidden>
+    <h2>관리자 로그인</h2>
+    <label for="admin-id">아이디</label>
+    <input id="admin-id" autocomplete="username" autocapitalize="none" required maxlength="100">
+    <label for="admin-pw">비밀번호</label>
+    <input id="admin-pw" type="password" autocomplete="current-password" required maxlength="200">
+    <button class="go" id="enter">로그인</button>
     <p class="error" id="login-error" role="alert" hidden></p>
   </form>
   <section id="board" hidden>
@@ -94,7 +97,7 @@ summary{cursor:pointer;font-size:14px;color:var(--ink2)}
 const $ = s => document.querySelector(s);
 const STEPS = {split:"조항 분리", retrieve:"조문 검색", review:"OpenAI 작성", evaluate:"Claude 채점", hold:"보류 처리", report:"결과 정리"};
 const OUTCOMES = {"정상":["good","✓"], "일부 보류":["warn","–"], "오류":["bad","!"], "중단":["","■"], "입력 오류":["","?"]};
-let code = "", days = 7, asked = 0;
+let days = 7, asked = 0;
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -175,30 +178,38 @@ function draw(d) {
   }
   $("#data").replaceChildren(...parts);
 }
+const message = error => error instanceof TypeError ? "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요." : error.message;
+function show(open) { $("#login").hidden = open; $("#board").hidden = !open; }
 async function load() {
   const mine = ++asked, box = $("#data");
   box.setAttribute("aria-busy", "true"); $("#error").hidden = true;
   document.querySelectorAll("[data-days]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.days === days));
   try {
-    const res = await fetch(`api/ops?days=${days}`, {headers: {"x-demo-code": encodeURIComponent(code)}});
+    const res = await fetch(`api/ops?days=${days}`);
     const body = await res.json().catch(() => ({}));
     if (mine !== asked) return true;
+    if (res.status === 401) { show(false); return false; }
     if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "운영 현황을 불러오지 못했습니다.");
-    draw(body);
+    draw(body); show(true);
     $("#updated").textContent = new Date().toLocaleTimeString("ko-KR", {hour:"2-digit", minute:"2-digit"}) + " 기준";
     return true;
   } catch (error) {
     if (mine !== asked) return true;
-    const where = $("#board").hidden ? $("#login-error") : $("#error");
-    where.textContent = error instanceof TypeError ? "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요." : error.message; where.hidden = false;
+    show(true); $("#error").textContent = message(error); $("#error").hidden = false;
     return false;
   } finally { if (mine === asked) box.setAttribute("aria-busy", "false"); }
 }
 $("#login").onsubmit = async e => {
-  e.preventDefault(); code = $("#code").value; $("#login-error").hidden = true; $("#enter").disabled = true;
-  if (await load()) { $("#login").hidden = true; $("#board").hidden = false; }
-  $("#enter").disabled = false;
+  e.preventDefault(); $("#login-error").hidden = true; $("#enter").disabled = true;
+  try {
+    const res = await fetch("api/admin/login", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({id: $("#admin-id").value, password: $("#admin-pw").value})});
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : "로그인하지 못했습니다.");
+    $("#login").reset(); if (await load()) $("#period [aria-pressed=true]").focus();
+  } catch (error) { $("#login-error").textContent = message(error); $("#login-error").hidden = false; }
+  finally { $("#enter").disabled = false; }
 };
+load();
 $("#period").onclick = e => { if (e.target.dataset.days) days = +e.target.dataset.days; else if (e.target.id !== "again") return; load(); };
 </script>
 </body>

@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import anyio  # noqa: E402
-from fastapi import FastAPI, HTTPException, Query, Request  # noqa: E402
+from fastapi import FastAPI, HTTPException, Query, Request, Response  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import documents, feedback, metrics  # noqa: E402
+from agents import admin, documents, feedback, metrics  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -55,12 +55,27 @@ class ReviewRequest(BaseModel):
     code: str = Field(default="", max_length=200)
 
 
+class LoginRequest(BaseModel):
+    id: str = Field(max_length=100)
+    password: str = Field(max_length=200)
+
+
 class FeedbackRequest(BaseModel):
     text: str
     contact: str = ""
 
 
-def _check_code(given: str) -> None:
+def _is_admin(request: Request) -> bool:
+    return admin.valid(request.cookies.get(admin.COOKIE, ""))
+
+
+def _address(request: Request) -> str:
+    return request.headers.get("x-real-ip") or request.client.host
+
+
+def _check_code(request: Request, given: str) -> None:
+    if _is_admin(request):
+        return
     expected = os.getenv("DEMO_CODE", "")
     if not expected:
         raise HTTPException(503, "서버에 접속 코드가 설정되지 않아 실시간 검토를 쓸 수 없습니다.")
@@ -70,6 +85,32 @@ def _check_code(given: str) -> None:
 
 def _read(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/admin")
+def admin_state(request: Request) -> dict:
+    return {"admin": _is_admin(request)}
+
+
+@app.post("/api/admin/login")
+def admin_login(given: LoginRequest, request: Request, response: Response) -> dict:
+    if not admin.ready():
+        raise HTTPException(503, "서버에 관리자 계정이 설정되지 않았습니다.")
+    try:
+        if not admin.check(given.id, given.password, _address(request)):
+            raise HTTPException(401, "아이디나 비밀번호가 맞지 않습니다.")
+    except admin.TooMany:
+        raise HTTPException(429, "여러 번 틀려 잠시 로그인할 수 없습니다. 10분 뒤에 다시 시도해 주세요.")
+    path = os.getenv("PUBLIC_PATH")  # 공개 서버에서만 정한다. 같은 주소의 다른 앱에는 쿠키를 보내지 않는다
+    response.set_cookie(admin.COOKIE, admin.issue(), max_age=admin.SESSION, path=path or "/",
+                        secure=bool(path), httponly=True, samesite="strict")
+    return {"admin": True}
+
+
+@app.post("/api/admin/logout")
+def admin_logout(response: Response) -> dict:
+    response.delete_cookie(admin.COOKIE, path=os.getenv("PUBLIC_PATH") or "/")
+    return {"admin": False}
 
 
 @app.get("/api/samples")
@@ -101,8 +142,8 @@ def evaluation() -> dict:
 
 
 @app.post("/api/review")
-def review(request: ReviewRequest) -> StreamingResponse:
-    _check_code(request.code)
+def review(request: ReviewRequest, http: Request) -> StreamingResponse:
+    _check_code(http, request.code)
     try:
         split_clauses(request.text)  # 스트림을 열기 전에 입력 오류를 알려 준다
     except ContractError as error:
@@ -134,7 +175,7 @@ def _read_files(files) -> dict:
 @app.post("/api/extract")
 async def extract(request: Request) -> dict:
     """PDF나 사진에서 조항을 읽는다. 본문을 받기 전에 접속 코드부터 확인한다."""
-    _check_code(unquote(request.headers.get("x-demo-code", "")))
+    _check_code(request, unquote(request.headers.get("x-demo-code", "")))
     if not _reading.acquire(blocking=False):
         raise HTTPException(429, "다른 파일을 읽는 중입니다. 잠시 후 다시 시도해 주세요.")
     try:
@@ -169,7 +210,7 @@ def send_feedback(message: FeedbackRequest, request: Request) -> dict:
     if not feedback.ready():
         raise HTTPException(503, "서버에 문의 받는 곳이 설정되지 않았습니다.")
     try:
-        feedback.send(text, contact, request.headers.get("x-real-ip") or request.client.host)
+        feedback.send(text, contact, _address(request))
     except feedback.TooMany:
         raise HTTPException(429, "문의가 많아 잠시 받을 수 없습니다. 나중에 다시 보내 주세요.")
     except Exception as error:  # noqa: BLE001 — 문의 내용과 토큰이 섞일 수 있어 종류만 남긴다
@@ -180,7 +221,8 @@ def send_feedback(message: FeedbackRequest, request: Request) -> dict:
 
 @app.get("/api/ops")
 def operations(request: Request, days: int = Query(7, ge=1, le=metrics.KEEP_DAYS)) -> dict:
-    _check_code(unquote(request.headers.get("x-demo-code", "")))
+    if not _is_admin(request):
+        raise HTTPException(401, "관리자로 로그인해 주세요.")
     try:
         return metrics.summary(days)
     except Exception as error:  # noqa: BLE001

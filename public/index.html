@@ -71,6 +71,8 @@ textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid 
 .error{color:var(--bad);margin:10px 0 0;font-size:15px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:18px 22px;margin-bottom:16px}
 .graph{overflow-x:auto}
+.fold{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.fold small{font-weight:400;font-size:13px;color:var(--ink2);margin-left:6px}
+footer{text-align:center;margin-top:36px}footer button{border:0;background:none;color:var(--ink2);font-size:14px;cursor:pointer;text-decoration:underline;padding:8px}
 .graph svg{display:block;width:100%;min-width:640px;height:auto}
 .node rect{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
 .node text{fill:var(--ink);font-size:15px;text-anchor:middle;font-weight:700}
@@ -138,7 +140,8 @@ td .chip{font-size:14px;padding:0 7px}
   </nav>
   <span class="notice">학습용 PoC입니다. 법률 자문이 아닙니다.</span>
   <div class="tools">
-    <a class="ask" href="ops">운영 현황</a>
+    <a class="ask" id="to-ops" href="ops" hidden>운영 현황</a>
+    <button type="button" class="ask" id="logout" hidden>로그아웃</button>
     <button type="button" class="ask" id="ask">문의/개선</button>
     <button type="button" class="ask" id="install">앱 설치</button>
   </div>
@@ -148,6 +151,15 @@ td .chip{font-size:14px;padding:0 7px}
     <h2 id="how-title">앱 설치</h2>
     <p id="how-text"></p>
     <div class="acts"><button class="go">확인</button></div>
+  </form>
+</dialog>
+<dialog id="login" aria-labelledby="login-title">
+  <form id="login-form">
+    <h2 id="login-title">관리자 로그인</h2>
+    <label>아이디<input id="login-id" autocomplete="username" autocapitalize="none" required maxlength="100"></label>
+    <label>비밀번호<input id="login-pw" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <p class="error" id="login-error" role="alert" hidden></p>
+    <div class="acts"><button type="button" id="login-close">닫기</button><button class="go" id="login-go">로그인</button></div>
   </form>
 </dialog>
 <dialog id="feedback" aria-labelledby="fb-title">
@@ -188,8 +200,8 @@ td .chip{font-size:14px;padding:0 7px}
       <textarea id="text" aria-label="계약서 조항" placeholder="검토할 계약 조항을 여기에 붙여 넣으세요.&#10;&#10;이렇게 적으면 됩니다&#10;1. 임대차 기간은 2년으로 한다.&#10;2. 월세는 매달 5일에 낸다." spellcheck="false"></textarea>
       <div class="meta"><span id="mode"></span><span id="count"></span></div>
       <div class="live" id="live" hidden>
-        <label for="code">접속 코드</label>
-        <input id="code" type="password" autocomplete="off">
+        <div id="code-box"><label for="code">접속 코드</label>
+        <input id="code" type="password" autocomplete="off"></div>
         <p>입력한 조항은 OpenAI와 Anthropic API로 전송됩니다. 이 서비스에는 저장하지 않습니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 보내지만, 이름과 주소는 직접 지워 주세요.</p>
       </div>
       <button class="go" id="go">검토 시작</button>
@@ -200,8 +212,9 @@ td .chip{font-size:14px;padding:0 7px}
       </div>
     </form>
     <div>
-      <div class="panel">
-        <div class="graph">
+      <div class="panel" id="progress" hidden>
+        <div class="fold" id="fold-bar" hidden><b>처리 과정 <small>관리자에게만 보입니다</small></b><button type="button" class="ask" id="fold" aria-controls="graph">숨기기</button></div>
+        <div class="graph" id="graph" hidden>
           <svg viewBox="0 0 900 190" role="img" aria-label="조항 분리, 조문 검색, OpenAI 작성, Claude 평가, 결과 정리 순서. 평가를 통과하지 못하면 작성이나 검색으로 돌아가고 세 번 실패하면 보류한다.">
             <defs>
               <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--line)"/></marker>
@@ -231,6 +244,7 @@ td .chip{font-size:14px;padding:0 7px}
     </div>
   </section>
   <section id="eval" hidden></section>
+  <footer><button type="button" id="to-login">관리자 로그인</button></footer>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -238,7 +252,8 @@ const BLANK = $("#clauses").innerHTML;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON = {위법:"✕",주의:"!",적정:"✓","판단 보류":"?"};
 const chip = v => `<span class="chip v-${esc(v)}"><span aria-hidden="true">${ICON[v] ?? "…"}</span>${esc(v)}</span>`;
-let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "";
+let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "", admin = false, folded = false;
+try { folded = localStorage.getItem("lease-fold") === "1"; } catch {}
 
 function tab(name){
   for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.tab === name);
@@ -247,6 +262,30 @@ function tab(name){
   if (name === "eval") showEval();
 }
 document.querySelector("nav").onclick = e => e.target.dataset.tab && tab(e.target.dataset.tab);
+
+// 처리 과정 그림은 관리자에게만 보인다. 방문자는 검토를 시작한 뒤 진행 상황 글만 본다
+function layout(){
+  $("#graph").hidden = !admin || folded; $("#fold-bar").hidden = !admin; $("#progress").hidden = !admin && !view;
+  $("#fold").textContent = folded ? "보기" : "숨기기"; $("#fold").setAttribute("aria-expanded", !folded);
+  $("#to-ops").hidden = $("#logout").hidden = !admin; $("#to-login").hidden = admin; $("#code-box").hidden = admin;
+}
+$("#fold").onclick = () => { folded = !folded; try { localStorage.setItem("lease-fold", folded ? "1" : "0"); } catch {} layout(); };
+$("#to-login").onclick = () => { $("#login-error").hidden = true; $("#login").showModal(); $("#login-id").focus(); };
+$("#login-close").onclick = () => $("#login").close();
+$("#login-form").onsubmit = async e => {
+  e.preventDefault(); $("#login-go").disabled = true; $("#login-error").hidden = true;
+  try {
+    const res = await fetch("api/admin/login", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({id:$("#login-id").value, password:$("#login-pw").value})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "로그인하지 못했습니다.");
+    $("#login-form").reset(); $("#login").close(); admin = true; wantsCode = false; fail(""); layout(); refresh();
+  } catch (err) { $("#login-error").textContent = err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message; $("#login-error").hidden = false; }
+  finally { $("#login-go").disabled = false; }
+};
+$("#logout").onclick = async () => {
+  try { const res = await fetch("api/admin/logout", {method:"POST"}); if (!res.ok) throw 0; admin = false; layout(); refresh(); }
+  catch { fail("로그아웃하지 못했습니다. 다시 시도해 주세요."); }
+};
 
 function refresh(){
   const text = $("#text").value, sample = info.samples.find(s => s.text === text);
@@ -265,6 +304,7 @@ $("#own").onclick = () => { if (running) return; $("#text").value = mine; fail("
 
 // 이전 계약서의 결과를 새 계약서의 결과로 오해하지 않게 지운다
 function clearResult(message){
+  view = null; layout();
   light(null); document.querySelectorAll(".node").forEach(n => n.classList.remove("done"));
   $("#now").textContent = message; $("#source").textContent = "";
   $("#clauses").innerHTML = BLANK;
@@ -287,7 +327,7 @@ const base64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.o
 const isPdf = f => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 
 function needCode(){
-  if ($("#code").value) return false;
+  if (admin || $("#code").value) return false;
   wantsCode = true; refresh(); fail("파일을 올리려면 먼저 접속 코드를 입력해 주세요."); $("#code").focus(); return true;
 }
 async function upload(files){
@@ -322,7 +362,7 @@ function light(active, from){
   for (const e of document.querySelectorAll(".edge")) e.classList.toggle("on", e.dataset.edge === `${from}-${active}`);
 }
 function start(){
-  view = {clauses:[],drafts:{},status:{},history:[],evidence:{},report:null,attempt:0,calls:0};
+  view = {clauses:[],drafts:{},status:{},history:[],evidence:{},report:null,attempt:0,calls:0}; layout();
   document.querySelectorAll(".node").forEach(n => n.classList.remove("done"));
   light("split"); $("#now").textContent = WORK.split; $("#source").textContent = "";
   $("#clauses").innerHTML = "";
@@ -386,7 +426,7 @@ async function live(){
 $("#form").onsubmit = async e => {
   e.preventDefault(); if (running) return; fail("");
   if (!$("#text").value.trim()) { fail("계약서 파일을 올리거나 조항을 붙여 넣어 주세요. 아래 예시로 먼저 볼 수도 있습니다."); return $("#text").focus(); }
-  if (!picked && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 아래 예시는 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
+  if (!picked && !admin && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 아래 예시는 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
   running = true; $("#go").disabled = $("#pick").disabled = true; start();
   try { await (picked ? replay(picked.id) : live()); }
   catch (err) { light(null); $("#now").textContent = "검토를 마치지 못했습니다."; fail(err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }
@@ -460,7 +500,8 @@ async function showEval(){
     $("#m-openai").textContent = info.models.openai; $("#m-claude").textContent = info.models.claude;
     $("#samples").innerHTML = info.samples.map(s => `<button type="button" data-id="${s.id}">${esc(s.title)}</button>`).join("");
   } catch { fail("예시를 불러오지 못했습니다. 새로 고쳐 주세요."); }
-  refresh(); if (location.hash === "#eval") tab("eval");
+  try { admin = (await (await fetch("api/admin")).json()).admin === true; } catch {}
+  layout(); refresh(); if (location.hash === "#eval") tab("eval");
 })();
 </script>
 </body>
