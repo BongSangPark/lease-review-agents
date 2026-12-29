@@ -73,10 +73,13 @@ def test_fingerprint_follows_judging_files_but_not_line_endings(monkeypatch, tmp
 
 def test_health_tells_which_version_is_running(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "get_graph", lambda: object())
-    monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "evaluated_models", lambda: (release.OPENAI_MODEL, release.CLAUDE_MODEL))
     assert client.get("/api/health").json() == {"ok": True, "version": ""}
-    (tmp_path / "VERSION").write_text("abc123\n")
+    monkeypatch.setattr(server, "VERSION", "abc123")
+    # 새 버전의 파일로 바뀐 뒤에도, 아직 꺼지지 않은 옛 서버는 옛 버전이라고 답해야 한다
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    (tmp_path / "VERSION").write_text("new\n")
+    assert release.version() == "new"
     assert client.get("/api/health").json() == {"ok": True, "version": "abc123"}
 
 

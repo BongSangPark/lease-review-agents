@@ -27,6 +27,7 @@ from agents.graph import stream_events  # noqa: E402
 from agents.service import contract_text, get_graph  # noqa: E402
 
 log = logging.getLogger(__name__)
+VERSION = release.version()  # 켜질 때 한 번만 읽는다. 배포 중에는 파일이 먼저 바뀐다
 
 
 @asynccontextmanager
@@ -140,7 +141,7 @@ def health() -> dict:
         ready = False
     if not ready:
         raise HTTPException(503, "서비스가 준비되지 않았습니다.")
-    return {"ok": True, "version": release.version()}
+    return {"ok": True, "version": VERSION}
 
 
 @app.get("/api/samples")
