@@ -6,6 +6,7 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from .cache import REFERENCE
 from .config import MAX_ATTEMPTS
 from .contract import split_clauses
 from .retrieval import ALWAYS
@@ -54,10 +55,14 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS, ca
         return [c for c in state["clauses"] if state["status"][c["id"]] == PENDING]
 
     def tasks(state, clauses):
+        # 이미 통과한 조항은 보내지 않으므로, 다른 조항에 기대는 문장에는 계약서 전체를 붙인다
+        alone = len(clauses) < len(state["clauses"])
+        contract = [f"{c['label']} {c['text']}" for c in state["clauses"]]
         return [{
             **clause, "evidence": state["evidence"][clause["id"]],
             "draft": state.get("drafts", {}).get(clause["id"]),
             "feedback": state.get("checks", {}).get(clause["id"], {}).get("feedback", ""),
+            **({"contract": contract} if alone and REFERENCE.search(clause["text"]) else {}),
         } for clause in clauses]
 
     def split(state):

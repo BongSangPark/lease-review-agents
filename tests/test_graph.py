@@ -22,13 +22,13 @@ class Index:
 
 
 class Reviewer:
-    def __init__(self, citations=("민법 제1조",)):
-        self.calls, self.citations = [], list(citations)
+    def __init__(self, citations=("민법 제1조",), reason=""):
+        self.calls, self.citations, self.reason = [], list(citations), reason
 
     def __call__(self, tasks, articles):
         self.calls.append(tasks)
         n = len(self.calls)
-        return {t["id"]: {"clause_id": t["id"], "verdict": "위법", "reason": f"{n}회차",
+        return {t["id"]: {"clause_id": t["id"], "verdict": "위법", "reason": self.reason or f"{n}회차",
                           "citations": self.citations, "suggestion": ""} for t in tasks}, [{"model": "o"}]
 
 
@@ -43,7 +43,7 @@ class Evaluator:
         return {t["id"]: self.plan[t["id"]].pop(0) for t in tasks}, [{"model": "c"}]
 
 
-TWO = "1. 첫째 조항\n2. 둘째 조항"
+TWO = "1. 첫째 조건\n2. 둘째 조건"
 
 
 def run(reviewer, evaluator, text=TWO):
@@ -144,8 +144,8 @@ def with_cache(cache, reviewer, evaluator, text=TWO):
 
 def test_second_review_of_the_same_contract_calls_no_model():
     cache = Cache()
-    first, _ = with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[GOOD]))
-    reviewer = Reviewer()
+    first, _ = with_cache(cache, Reviewer(reason="확인"), Evaluator(c1=[GOOD], c2=[GOOD]))
+    reviewer = Reviewer(reason="확인")
     events, index = with_cache(cache, reviewer, Evaluator())
     assert [(e["node"], e["next"]) for e in events] == [("split", "report"), ("report", "end")]
     assert events[0]["reused"] == ["c1", "c2"] and "reused" not in first[0]
@@ -156,25 +156,43 @@ def test_second_review_of_the_same_contract_calls_no_model():
 
 def test_only_new_clauses_are_sent_and_ids_follow_the_new_contract():
     cache = Cache()
-    with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[GOOD]))
-    reviewer = Reviewer(citations=[])
-    events, index = with_cache(cache, reviewer, Evaluator(c1=[GOOD]), "1. 새 조항\n2. 첫째 조항")
-    assert events[0]["reused"] == ["c2"] and index.calls == [["새 조항"]]
+    with_cache(cache, Reviewer(reason="확인"), Evaluator(c1=[GOOD], c2=[GOOD]))
+    reviewer = Reviewer(citations=[], reason="확인")
+    events, index = with_cache(cache, reviewer, Evaluator(c1=[GOOD]), "1. 새 조건\n2. 첫째 조건")
+    assert events[0]["reused"] == ["c2"] and index.calls == [["새 조건"]]
     assert events[0]["drafts"]["c2"]["clause_id"] == "c2"
     assert [t["id"] for t in reviewer.calls[0]] == ["c1"]
 
 
 def test_held_clause_is_reviewed_again():
     cache = Cache()
-    with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[BAD, BAD, BAD]))
+    with_cache(cache, Reviewer(reason="확인"), Evaluator(c1=[GOOD], c2=[BAD, BAD, BAD]))
     assert len(cache) == 1
-    events, _ = with_cache(cache, Reviewer(), Evaluator(c2=[GOOD]))
+    events, _ = with_cache(cache, Reviewer(reason="확인"), Evaluator(c2=[GOOD]))
     assert events[0]["reused"] == ["c1"]
     assert all(r["status"] == "통과" for r in events[-1]["report"])
 
 
 def test_without_a_cache_everything_is_reviewed():
     for _ in range(2):
-        reviewer = Reviewer()
+        reviewer = Reviewer(reason="확인")
         run(reviewer, Evaluator(c1=[GOOD], c2=[GOOD]))
         assert len(reviewer.calls) == 1
+
+
+def test_clause_that_leans_on_a_reused_one_is_sent_with_the_whole_contract():
+    cache, text = Cache(), "1. 첫째 조건\n2. 전항의 비용은 임차인이 낸다."
+    reviewer = Reviewer(reason="확인")
+    with_cache(cache, reviewer, Evaluator(c1=[GOOD], c2=[GOOD]), text)
+    assert all("contract" not in t for t in reviewer.calls[0])  # 모두 함께 보내면 더 붙일 것이 없다
+    reviewer, evaluator = Reviewer(reason="확인"), Evaluator(c2=[BAD, GOOD])
+    with_cache(cache, reviewer, evaluator, text)
+    for sent in reviewer.calls:
+        assert [t["id"] for t in sent] == ["c2"]
+        assert sent[0]["contract"] == ["1 첫째 조건", "2 전항의 비용은 임차인이 낸다."]
+
+
+def test_independent_clause_is_sent_alone():
+    reviewer = Reviewer(reason="확인")
+    run(reviewer, Evaluator(c1=[GOOD], c2=[BAD, GOOD]), "1. 첫째 조건\n2. 둘째 조건")
+    assert "contract" not in reviewer.calls[1][0]

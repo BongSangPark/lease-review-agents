@@ -2,7 +2,7 @@ from types import SimpleNamespace as Obj
 
 import pytest
 
-from agents.models import ModelError, _run
+from agents.models import ModelError, _inputs, _run
 
 
 class Chain:
@@ -38,3 +38,12 @@ def test_answer_cut_off_by_openai_is_counted():
     class LengthFinishReasonError(Exception):
         completion = Obj(usage=Obj(prompt_tokens=50, completion_tokens=9, prompt_tokens_details=Obj(cached_tokens=20)))
     assert spent(Chain(LengthFinishReasonError()), LengthFinishReasonError) == [(50, 20, 9)]
+
+
+def test_whole_contract_is_shown_once_and_only_when_needed():
+    task = {"id": "c2", "text": "전항의 비용", "evidence": ["민법 제1조"]}
+    articles = {"민법 제1조": {"text": "본문"}}
+    assert "참고" not in _inputs([task], articles, False)["clauses"]
+    whole = {**task, "contract": ["1 첫째", "2 전항의 비용"]}
+    text = _inputs([whole, {**whole, "id": "c3"}], articles, False)["clauses"]
+    assert text.count("1 첫째\n2 전항의 비용") == 1 and text.index("1 첫째") < text.index('<조항 id="c2">')

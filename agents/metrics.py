@@ -53,7 +53,11 @@ def _open() -> sqlite3.Connection:
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(SCHEMA)
         if "reused" not in [column["name"] for column in db.execute("PRAGMA table_info(runs)")]:  # 캐시를 넣기 전에 만든 파일
-            db.execute("ALTER TABLE runs ADD COLUMN reused INTEGER NOT NULL DEFAULT 0")
+            try:
+                db.execute("ALTER TABLE runs ADD COLUMN reused INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError as error:  # 다른 요청이 먼저 추가했다
+                if "duplicate column" not in str(error):
+                    raise
     except Exception:
         db.close()
         raise

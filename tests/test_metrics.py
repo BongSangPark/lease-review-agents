@@ -152,10 +152,10 @@ def test_locked_database_does_not_hold_up_the_review(metrics_db):
 
 def test_reused_clauses_are_counted_and_cost_nothing():
     cache = Cache()
-    for text in (TWO, TWO + "\n3. 셋째 조항"):
-        graph = build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD], c2=[GOOD], c3=[GOOD]), cache=cache)
+    for text in (TWO, TWO + "\n3. 셋째 조건"):
+        graph = build_graph(Index(), Priced(reason="확인"), PricedEvaluator(c1=[GOOD], c2=[GOOD], c3=[GOOD]), cache=cache)
         list(metrics.watch(stream_events(graph, text)))
-    list(metrics.watch(stream_events(build_graph(Index(), Priced(), PricedEvaluator(), cache=cache), TWO)))
+    list(metrics.watch(stream_events(build_graph(Index(), Priced(reason="확인"), PricedEvaluator(), cache=cache), TWO)))
     with metrics.track("파일 읽기") as run:
         run.clauses = 9
     data = metrics.summary(1)
@@ -175,3 +175,14 @@ def test_records_made_before_the_cache_still_open(metrics_db):
     with metrics.track("검토") as run:
         run.reused = 3
     assert [r["reused"] for r in metrics.summary(1)["recent"]] == [3, 0]
+
+
+def test_two_first_requests_can_upgrade_the_file_at_once(metrics_db):
+    from concurrent.futures import ThreadPoolExecutor
+    for i in range(20):
+        metrics_db.unlink(missing_ok=True)
+        old = sqlite3.connect(metrics_db)
+        old.executescript(metrics.SCHEMA.replace(", reused INTEGER NOT NULL DEFAULT 0", ""))
+        old.close()
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: metrics._open().close(), range(4)))

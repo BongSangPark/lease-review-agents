@@ -15,14 +15,16 @@ LIMIT = 1000
 
 # 다른 조항이나 붙임 문서에 기대는 말. 넓게 잡는다. 잘못 걸려도 한 번 더 검토할 뿐이다.
 REFERENCE = re.compile(
-    r"\d+\s*[조항]|제\s*\d+\s*호"
-    r"|(?<![가-힣])[전본동]\s?[조항호](?:$|[^가-힣]|[의에을를은는이가과와])"
-    r"|(?<![가-힣])위(?:의|와)?\s"
-    r"|상기|전술|앞의|앞서|앞\s?조항|아래|다음|별지|별첨|첨부|해당|당해")
+    r"\d+\s*[조항]|제\s*\d+\s*호|[①-⑳]|조항|특약"
+    r"|(?<![가-힣])[전본동이]\s?[조항호](?:$|[^가-힣]|[의에을를은는이가과와])"
+    r"|(?<![가-힣])위(?:의|와|에|항|조|호|\s)|(?<![가-힣])앞|(?<![가-힣0-9])동\s"
+    r"|^\s*(?:이|그|이를|이에|이와|그러나|그러한|다만|단|또한)[\s,]"
+    r"|상기|전술|아래|다음|별지|별첨|첨부|해당|당해")
 
 
 def _numbers(text: str) -> set[str]:
-    return set(re.findall(r"\d+", text.replace(",", "")))
+    """숫자를 단위 한 글자와 함께 뽑는다. '3억원'의 3이 '제3조'의 3과 같은 것으로 보이면 안 된다."""
+    return {number + unit for number, unit in re.findall(r"(\d+)\s*([가-힣A-Za-z%]?)", text.replace(",", "").replace("퍼센트", "%"))}
 
 
 def _pieces(text: str) -> set[str]:
@@ -36,9 +38,10 @@ def reusable(clause: dict, draft: dict, evidence: list[str], clauses: list[dict]
         return False
     written = f"{draft['reason']} {draft['suggestion']}"
     law = " ".join(f"{i} {articles[i]['title']} {articles[i]['text']}" for i in evidence)
-    if _numbers(written) - _numbers(f"{clause['text']} {law}"):
-        return False
     others = " ".join(c["text"] for c in clauses if c["id"] != clause["id"])
+    new = _numbers(written) - _numbers(clause["text"])
+    if new - _numbers(law) or any(n[-1] in "억만천백원" for n in new & _numbers(others)):
+        return False
     shared = _pieces(written) & _pieces(others)
     if not shared:
         return True
@@ -51,6 +54,7 @@ class Cache:
         self._common, self._keep, self._limit, self._clock = common, keep, limit, clock
         self._items: OrderedDict[str, tuple[float, dict]] = OrderedDict()  # 오래된 것이 앞
         self._lock = threading.Lock()
+        self._timer: threading.Timer | None = None
 
     def __len__(self) -> int:
         return len(self._items)
@@ -62,6 +66,20 @@ class Cache:
     def _expire(self) -> None:
         while self._items and self._clock() - next(iter(self._items.values()))[0] >= self._keep:
             self._items.popitem(last=False)
+
+    def _schedule(self) -> None:
+        """아무도 찾지 않아도 기한이 되면 지운다."""
+        if self._timer is None and self._items:
+            left = next(iter(self._items.values()))[0] + self._keep - self._clock()
+            self._timer = threading.Timer(max(left, 0.01), self._sweep)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _sweep(self) -> None:
+        with self._lock:
+            self._timer = None
+            self._expire()
+            self._schedule()
 
     def get(self, text: str) -> dict | None:
         with self._lock:
@@ -79,3 +97,4 @@ class Cache:
             self._items[key] = (self._clock(), {"draft": draft, "evidence": evidence})
             while len(self._items) > self._limit:
                 self._items.popitem(last=False)
+            self._schedule()
