@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +24,17 @@ SHIPPED = ("agents", "api", "data", "deploy", "public", "requirements.txt")
 
 def run(*command: str, quiet: bool = False) -> subprocess.CompletedProcess:
     return subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE if quiet else None, encoding="utf-8")
+
+
+def tests_pass() -> bool:
+    """서로 독립인 테스트 파일을 다섯 묶음으로 나눠 동시에 돌린다."""
+    files = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "tests").glob("test_*.py"))
+    groups = [files[i::5] for i in range(5)]
+    with ThreadPoolExecutor(5) as pool:
+        results = list(pool.map(lambda g: run(sys.executable, "-m", "pytest", "-q", *g, quiet=True), groups))
+    for result in results:
+        print(result.stdout if result.returncode else result.stdout.strip().rpartition("\n")[2], flush=True)
+    return not any(result.returncode for result in results)
 
 
 def public_version() -> str:
@@ -46,7 +58,7 @@ def main() -> int:
         return stop("평가 기준을 넘지 못했습니다.\n- " + "\n- ".join(found))
 
     print("3/4 자동 테스트", flush=True)
-    if run(sys.executable, "-m", "pytest", "-q").returncode:
+    if not tests_pass():
         return stop("테스트가 실패했습니다.")
 
     print(f"4/4 서버에 올리기: {version}", flush=True)
