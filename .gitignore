@@ -9,3 +9,4 @@ __pycache__/
 !demo/lease-review-demo-2026-12-26.mp4
 demo/frames*/
 demo/frames/
+metrics.sqlite*
