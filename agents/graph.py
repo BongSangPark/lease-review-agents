@@ -27,6 +27,7 @@ class State(TypedDict, total=False):
     attempt: int
     error: str
     next: str
+    reused: list[str]              # 저장된 판정을 쓴 조항 id
     report: list[dict]
 
 
@@ -46,8 +47,8 @@ def passed(evaluation: dict) -> bool:
             and evaluation["citations_relevant"] and not evaluation["needs_more_evidence"])
 
 
-def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
-    """index: LawIndex, reviewer·evaluator: (tasks, articles) → (조항 id별 결과, usage)"""
+def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS, cache=None):
+    """index: LawIndex, reviewer·evaluator: (tasks, articles) → (조항 id별 결과, usage), cache: 통과한 판정을 다시 쓸 Cache"""
 
     def pending(state):
         return [c for c in state["clauses"] if state["status"][c["id"]] == PENDING]
@@ -61,9 +62,13 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
 
     def split(state):
         clauses = split_clauses(state["contract"])
-        return {"clauses": clauses, "attempt": 0, "evidence": {}, "drafts": {}, "checks": {},
-                "queries": {c["id"]: c["text"] for c in clauses},
-                "status": {c["id"]: PENDING for c in clauses}}
+        known = {c["id"]: found for c in clauses if cache is not None and (found := cache.get(c["text"]))}
+        return {"clauses": clauses, "attempt": 0, "checks": {}, "reused": list(known),
+                "evidence": {i: k["evidence"] for i, k in known.items()},
+                "drafts": {i: {**k["draft"], "clause_id": i} for i, k in known.items()},
+                "queries": {c["id"]: c["text"] for c in clauses if c["id"] not in known},
+                "status": {c["id"]: PASSED if c["id"] in known else PENDING for c in clauses},
+                "next": "report" if len(known) == len(clauses) else "retrieve"}
 
     def retrieve(state):
         ids = list(state["queries"])
@@ -122,6 +127,9 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
                             "evidence": state["evidence"][clause_id]})
             if check["passed"]:
                 status[clause_id] = PASSED
+                if cache is not None:
+                    cache.put(clause, state["drafts"][clause_id], state["evidence"][clause_id],
+                              state["clauses"], index.articles)
             elif check.get("needs_more_evidence") and check["search_query"].strip():
                 queries[clause_id] = check["search_query"].strip()
 
@@ -159,7 +167,7 @@ def build_graph(index, reviewer, evaluator, max_attempts: int = MAX_ATTEMPTS):
                        ("evaluate", evaluate), ("hold", hold), ("report", report)]:
         graph.add_node(name, node)
     graph.add_edge(START, "split")
-    graph.add_edge("split", "retrieve")
+    graph.add_conditional_edges("split", lambda s: s["next"], ["retrieve", "report"])
     graph.add_edge("retrieve", "review")
     graph.add_conditional_edges("review", lambda s: s["next"], ["evaluate", "hold"])
     graph.add_conditional_edges("evaluate", lambda s: s["next"], ["report", "review", "retrieve", "hold"])
@@ -172,6 +180,6 @@ def stream_events(graph, contract: str):
     """노드가 끝날 때마다 화면에 필요한 값만 내보낸다."""
     for update in graph.stream({"contract": contract}, stream_mode="updates"):
         for node, data in update.items():
-            keys = ("clauses", "evidence", "drafts", "status", "history", "usage", "attempt", "error", "report")
-            yield {"node": node, "next": data.get("next", "retrieve"),
+            keys = ("clauses", "evidence", "drafts", "status", "history", "usage", "attempt", "error", "report", "reused")
+            yield {"node": node, "next": data["next"],
                    **{k: data[k] for k in keys if data.get(k)}}

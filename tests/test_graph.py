@@ -1,5 +1,6 @@
 import pytest
 
+from agents.cache import Cache
 from agents.graph import build_graph, check_citations, stream_events
 from agents.models import ModelError
 from agents.retrieval import ALWAYS
@@ -134,3 +135,46 @@ def test_stream_reports_each_node_and_what_comes_next():
     assert [(e["node"], e["next"]) for e in events] == [
         ("split", "retrieve"), ("retrieve", "review"), ("review", "evaluate"), ("evaluate", "review"),
         ("review", "evaluate"), ("evaluate", "report"), ("report", "end")]
+
+
+def with_cache(cache, reviewer, evaluator, text=TWO):
+    index = Index()
+    return list(stream_events(build_graph(index, reviewer, evaluator, cache=cache), text)), index
+
+
+def test_second_review_of_the_same_contract_calls_no_model():
+    cache = Cache()
+    first, _ = with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[GOOD]))
+    reviewer = Reviewer()
+    events, index = with_cache(cache, reviewer, Evaluator())
+    assert [(e["node"], e["next"]) for e in events] == [("split", "report"), ("report", "end")]
+    assert events[0]["reused"] == ["c1", "c2"] and "reused" not in first[0]
+    assert reviewer.calls == [] and index.calls == []
+    keep = ("verdict", "reason", "citations", "status")
+    assert [[r[k] for k in keep] for r in events[-1]["report"]] == [[r[k] for k in keep] for r in first[-1]["report"]]
+
+
+def test_only_new_clauses_are_sent_and_ids_follow_the_new_contract():
+    cache = Cache()
+    with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[GOOD]))
+    reviewer = Reviewer(citations=[])
+    events, index = with_cache(cache, reviewer, Evaluator(c1=[GOOD]), "1. 새 조항\n2. 첫째 조항")
+    assert events[0]["reused"] == ["c2"] and index.calls == [["새 조항"]]
+    assert events[0]["drafts"]["c2"]["clause_id"] == "c2"
+    assert [t["id"] for t in reviewer.calls[0]] == ["c1"]
+
+
+def test_held_clause_is_reviewed_again():
+    cache = Cache()
+    with_cache(cache, Reviewer(), Evaluator(c1=[GOOD], c2=[BAD, BAD, BAD]))
+    assert len(cache) == 1
+    events, _ = with_cache(cache, Reviewer(), Evaluator(c2=[GOOD]))
+    assert events[0]["reused"] == ["c1"]
+    assert all(r["status"] == "통과" for r in events[-1]["report"])
+
+
+def test_without_a_cache_everything_is_reviewed():
+    for _ in range(2):
+        reviewer = Reviewer()
+        run(reviewer, Evaluator(c1=[GOOD], c2=[GOOD]))
+        assert len(reviewer.calls) == 1

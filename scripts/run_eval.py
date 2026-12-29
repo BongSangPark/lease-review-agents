@@ -14,20 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
 from agents.scoring import clause_rows, summarize  # noqa: E402
-from agents.service import contract_text, get_graph  # noqa: E402
+from agents.service import contract_text, new_graph  # noqa: E402
 
 
 def run(sample):
     started = time.perf_counter()
     events = []
-    for event in stream_events(get_graph(), contract_text(sample)):
+    for event in stream_events(graph, contract_text(sample)):
         events.append({**event, "at": round(time.perf_counter() - started, 1)})
         print(f"{sample['id']:8} {events[-1]['at']:6.1f}s {event['node']} → {event['next']} {event.get('error', '')}", flush=True)
     return events
 
 
 samples = json.loads((DATA / "samples" / "samples.json").read_text(encoding="utf-8"))
-get_graph()
+graph = new_graph()
 with ThreadPoolExecutor(len(samples)) as pool:
     runs = list(pool.map(run, samples))
 

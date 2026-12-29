@@ -63,7 +63,7 @@ def samples() -> None:
 def upload() -> None:
     from agents import documents
     from agents.graph import stream_events
-    from agents.service import get_graph
+    from agents.service import new_graph
 
     def add(line: str) -> None:
         rows.append(f"{datetime.now():%Y-%m-%d %H:%M:%S} {line}")
@@ -76,7 +76,7 @@ def upload() -> None:
     by = "OpenAI가 글자를 옮겨 적음" if read["by"] == "model" else "서버에서 추출"
     add(f"[extract] 조항 {read['clauses']}개, {len(read['text'])}자 ({by}, {time.perf_counter() - began:.1f}초)")
     started, labels, calls = time.perf_counter(), {}, 0
-    for event in stream_events(get_graph(), read["text"]):
+    for event in stream_events(new_graph(), read["text"]):
         calls += len(event.get("usage", []))
         for line in lines_for(event, labels):
             add(line)

@@ -5,6 +5,7 @@ import time
 import pytest
 
 from agents import metrics
+from agents.cache import Cache
 from agents.contract import ContractError
 from agents.graph import build_graph, stream_events
 from tests.test_graph import BAD, GOOD, TWO, Evaluator, Index, Reviewer
@@ -147,3 +148,30 @@ def test_locked_database_does_not_hold_up_the_review(metrics_db):
         pass
     other.close()
     assert time.perf_counter() - began < 2.5
+
+
+def test_reused_clauses_are_counted_and_cost_nothing():
+    cache = Cache()
+    for text in (TWO, TWO + "\n3. 셋째 조항"):
+        graph = build_graph(Index(), Priced(), PricedEvaluator(c1=[GOOD], c2=[GOOD], c3=[GOOD]), cache=cache)
+        list(metrics.watch(stream_events(graph, text)))
+    list(metrics.watch(stream_events(build_graph(Index(), Priced(), PricedEvaluator(), cache=cache), TWO)))
+    with metrics.track("파일 읽기") as run:
+        run.clauses = 9
+    data = metrics.summary(1)
+    assert (data["reused"], data["clauses"]) == (4, 7)  # 파일 읽기의 조항은 세지 않는다
+    assert [r["reused"] for r in data["recent"]] == [0, 2, 2, 0]
+    assert data["recent"][1]["cost"] is None and data["recent"][1]["outcome"] == "정상"
+
+
+def test_records_made_before_the_cache_still_open(metrics_db):
+    old = sqlite3.connect(metrics_db)
+    old.executescript(metrics.SCHEMA.replace(", reused INTEGER NOT NULL DEFAULT 0", ""))
+    old.execute("INSERT INTO runs (at, kind, outcome, error, clauses, held, seconds) VALUES (?,?,?,?,?,?,?)",
+                (time.time(), "검토", "정상", "", 7, 0, 20.0))
+    old.commit()
+    assert "reused" not in [c[1] for c in old.execute("PRAGMA table_info(runs)")]
+    old.close()
+    with metrics.track("검토") as run:
+        run.reused = 3
+    assert [r["reused"] for r in metrics.summary(1)["recent"]] == [3, 0]

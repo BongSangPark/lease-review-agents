@@ -92,6 +92,7 @@ footer{text-align:center;margin-top:36px}footer button{border:0;background:none;
 .clause .body{grid-column:2}
 .clause p{margin:6px 0}
 .suggest{border-top:1px solid var(--line);padding-top:8px}
+.again{font-size:14px;color:var(--ink2)}
 .suggest b,.cites b{font-size:14px;color:var(--ink2);display:block}
 details{margin-top:6px}
 summary{cursor:pointer;font-size:15px;color:var(--ink2)}
@@ -202,7 +203,7 @@ td .chip{font-size:14px;padding:0 7px}
       <div class="live" id="live" hidden>
         <div id="code-box"><label for="code">접속 코드</label>
         <input id="code" type="password" autocomplete="off"></div>
-        <p>입력한 조항은 OpenAI와 Anthropic API로 전송됩니다. 이 서비스에는 저장하지 않습니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 보내지만, 이름과 주소는 직접 지워 주세요.</p>
+        <p>입력한 조항은 OpenAI와 Anthropic API로 전송됩니다. 계약서 본문은 저장하지 않습니다. 판정 결과는 같은 문장을 다시 검토할 때 쓰려고 서버 메모리에 최대 24시간 둡니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 보내지만, 이름과 주소는 직접 지워 주세요.</p>
       </div>
       <button class="go" id="go">검토 시작</button>
       <p class="error" id="error" role="alert" hidden></p>
@@ -362,14 +363,14 @@ function light(active, from){
   for (const e of document.querySelectorAll(".edge")) e.classList.toggle("on", e.dataset.edge === `${from}-${active}`);
 }
 function start(){
-  view = {clauses:[],drafts:{},status:{},history:[],evidence:{},report:null,attempt:0,calls:0}; layout();
+  view = {clauses:[],drafts:{},status:{},history:[],evidence:{},reused:[],report:null,attempt:0,calls:0}; layout();
   document.querySelectorAll(".node").forEach(n => n.classList.remove("done"));
   light("split"); $("#now").textContent = WORK.split; $("#source").textContent = "";
   $("#clauses").innerHTML = "";
 }
 function apply(e){
   if (e.node === "error") throw new Error(e.message);
-  for (const k of ["clauses","drafts","status","evidence","report","attempt"]) if (e[k]) view[k] = e[k];
+  for (const k of ["clauses","drafts","status","evidence","report","attempt","reused"]) if (e[k]) view[k] = e[k];
   view.history.push(...(e.history ?? [])); view.calls += (e.usage ?? []).length;
   light(e.next, e.node);
   const left = Object.values(view.status).filter(s => s === "검토 중").length;
@@ -382,7 +383,7 @@ function done(){
 }
 function historyHtml(id){
   const turns = view.history.filter(h => h.clause_id === id);
-  if (!turns.length) return "";
+  if (!turns.length) return view.reused.includes(id) ? `<p class="again">최근 24시간 안에 같은 문장을 검토해 채점까지 통과한 판정입니다.</p>` : "";
   return `<details${turns.length > 1 ? " open" : ""}><summary>OpenAI와 Claude가 주고받은 기록 ${turns.length}회</summary>` + turns.map(h => `
     <div class="round">${h.attempt}회차 · 검색된 조문: ${h.evidence.map(esc).join(", ")}</div>
     <div class="turn"><span class="who o">OpenAI</span><div>${h.draft ? `<p>${chip(h.draft.verdict)}</p><p>${esc(h.draft.reason)}</p>` : "<p>결과 없음</p>"}</div></div>
@@ -421,7 +422,7 @@ async function live(){
     for (const p of parts) if (p.startsWith("data: ")) { const e = JSON.parse(p.slice(6)); apply(e); ended = e.next === "end"; }
   }
   if (!ended) throw new Error("검토가 중간에 끊겼습니다. 다시 시도해 주세요.");
-  $("#source").textContent = `실시간 검토 · ${Math.round((performance.now() - began) / 1000)}초 · 모델 호출 ${view.calls}회`;
+  $("#source").textContent = `실시간 검토 · ${Math.round((performance.now() - began) / 1000)}초 · 모델 호출 ${view.calls}회${view.reused.length ? ` · 다시 쓴 판정 ${view.reused.length}개` : ""}`;
 }
 $("#form").onsubmit = async e => {
   e.preventDefault(); if (running) return; fail("");

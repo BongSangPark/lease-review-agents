@@ -38,7 +38,7 @@ main{max-width:1100px;margin:0 auto;padding:24px 28px 64px}
 .bar-row button[aria-pressed=true]{border-color:var(--btn);background:var(--act);font-weight:700}
 .bar-row span{margin-left:auto;font-size:14px;color:var(--ink2)}
 #data[aria-busy=true]{opacity:.5}
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:14px 18px}
 .tile p{margin:0;font-size:14px;color:var(--ink2)}
 .tile strong{display:block;font-size:28px;line-height:1.35}
@@ -67,7 +67,7 @@ details{margin-top:12px}
 summary{cursor:pointer;font-size:14px;color:var(--ink2)}
 #tip{position:fixed;z-index:2;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:10px;padding:6px 12px;font-size:14px;line-height:1.4}
 #tip b{display:block}
-@media (max-width:760px){main,header{padding-left:16px;padding-right:16px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile strong{font-size:24px}.step{grid-template-columns:96px minmax(0,1fr)}.bar-row span{margin-left:0;flex-basis:100%}}
+@media (max-width:760px){main,header{padding-left:16px;padding-right:16px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile:last-child{grid-column:1/-1}.tile strong{font-size:24px}.step{grid-template-columns:96px minmax(0,1fr)}.bar-row span{margin-left:0;flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -158,7 +158,8 @@ function draw(d) {
     tile("요청", count(d.runs) + "건", `검토 ${count(d.reviews)}건, 파일 읽기 ${count(d.runs - d.reviews)}건`),
     tile("오류율", d.runs ? (d.errors / d.runs * 100).toFixed(d.errors ? 1 : 0) + "%" : "-", `오류 ${count(d.errors)}건`),
     tile("검토 1건당 비용", d.cost_per_review === null ? "-" : money(d.cost_per_review), `전체 ${money(d.cost)}`),
-    tile("검토 시간", secs(d.median_seconds), "끝까지 마친 검토의 중앙값"))];
+    tile("검토 시간", secs(d.median_seconds), "끝까지 마친 검토의 중앙값"),
+    tile("다시 쓴 판정", d.clauses ? Math.round(d.reused / d.clauses * 100) + "%" : "-", `조항 ${count(d.clauses)}개 중 ${count(d.reused)}개`))];
   if (d.unpriced) parts.push(el("p", {className: "note"}, `단가를 모르는 모델 호출이 ${count(d.unpriced)}번 있어 실제 비용은 더 큽니다. agents/pricing.py에 단가를 추가해 주세요.`));
   if (!d.runs) parts.push(el("div", {className: "panel"}, el("p", {className: "muted", style: "margin:0"}, "이 기간에는 기록이 없습니다. 계약서를 검토하면 여기에 자동으로 나타납니다. 예시 보기는 모델을 부르지 않아 기록하지 않습니다.")));
   else {
@@ -168,11 +169,11 @@ function draw(d) {
       table([["모델"], ["호출", 1], ["입력", 1], ["캐시", 1], ["출력", 1], ["시간 합계", 1], ["비용", 1]],
         d.models.map(m => [m.model, count(m.calls), count(m.input), count(m.cached), count(m.output), secs(m.seconds), money(m.cost)]))));
     parts.push(panel("최근 요청", "최대 20건입니다. 계약서 내용은 저장하지 않습니다.",
-      table([["시각"], ["종류"], ["결과"], ["조항", 1], ["보류", 1], ["시간", 1], ["비용", 1], ["오류 종류"]],
+      table([["시각"], ["종류"], ["결과"], ["조항", 1], ["다시 씀", 1], ["보류", 1], ["시간", 1], ["비용", 1], ["오류 종류"]],
         d.recent.map(r => {
           const [tone, icon] = OUTCOMES[r.outcome] ?? ["", ""];
           return [new Date(r.at * 1000).toLocaleString("ko-KR", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Asia/Seoul"}), r.kind,
-            el("span", {className: "chip " + tone}, `${icon} ${r.outcome}`), count(r.clauses), count(r.held), secs(r.seconds),
+            el("span", {className: "chip " + tone}, `${icon} ${r.outcome}`), count(r.clauses), count(r.reused), count(r.held), secs(r.seconds),
             r.unpriced ? "단가 없음" : money(r.cost ?? 0), r.error || "-"];
         }))));
   }

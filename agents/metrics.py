@@ -22,7 +22,7 @@ RECENT = 20
 SEOUL = timezone(timedelta(hours=9))
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, at REAL NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL,
-    error TEXT NOT NULL, clauses INTEGER NOT NULL, held INTEGER NOT NULL, seconds REAL NOT NULL);
+    error TEXT NOT NULL, clauses INTEGER NOT NULL, held INTEGER NOT NULL, seconds REAL NOT NULL, reused INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS steps (run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE, name TEXT NOT NULL, seconds REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS calls (run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE, step TEXT NOT NULL, model TEXT NOT NULL,
     input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL, seconds REAL NOT NULL, cost REAL);
@@ -40,6 +40,7 @@ class Run:
     calls: list[tuple[str, dict]] = field(default_factory=list)  # (단계, 모델 호출)
     clauses: int = 0
     held: int = 0
+    reused: int = 0  # 저장된 판정을 쓴 조항
     error: str = ""
 
 
@@ -51,6 +52,8 @@ def _open() -> sqlite3.Connection:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         db.executescript(SCHEMA)
+        if "reused" not in [column["name"] for column in db.execute("PRAGMA table_info(runs)")]:  # 캐시를 넣기 전에 만든 파일
+            db.execute("ALTER TABLE runs ADD COLUMN reused INTEGER NOT NULL DEFAULT 0")
     except Exception:
         db.close()
         raise
@@ -62,8 +65,8 @@ def _save(run: Run, at: float, seconds: float, outcome: str) -> None:
     try:
         with closing(_open()) as db, db:
             db.execute("DELETE FROM runs WHERE at < ?", (at - KEEP_DAYS * 86400,))
-            run_id = db.execute("INSERT INTO runs (at, kind, outcome, error, clauses, held, seconds) VALUES (?,?,?,?,?,?,?)",
-                                (at, run.kind, outcome, run.error, run.clauses, run.held, seconds)).lastrowid
+            run_id = db.execute("INSERT INTO runs (at, kind, outcome, error, clauses, held, seconds, reused) VALUES (?,?,?,?,?,?,?,?)",
+                                (at, run.kind, outcome, run.error, run.clauses, run.held, seconds, run.reused)).lastrowid
             db.executemany("INSERT INTO steps VALUES (?,?,?)", [(run_id, name, took) for name, took in run.steps])
             db.executemany("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?)", [
                 (run_id, step, c["model"], c["input"], c.get("cached", 0), c["output"], c["seconds"], cost(c))
@@ -102,6 +105,7 @@ def watch(events):
             run.error = event.get("error") or run.error
             if event["node"] == "split":
                 run.clauses = len(event.get("clauses", []))
+                run.reused = len(event.get("reused", []))
             if event.get("report"):
                 run.held = sum(row["status"] == "보류" for row in event["report"])
             yield event
@@ -139,9 +143,10 @@ def summary(days: int) -> dict:
         "cost": sum(r["cost"] or 0 for r in runs), "unpriced": sum(r["unpriced"] for r in runs),
         "cost_per_review": sum(r["cost"] or 0 for r in reviews) / len(reviews) if reviews else None,
         "median_seconds": round(statistics.median(finished), 1) if finished else None,
+        "clauses": sum(r["clauses"] for r in reviews), "reused": sum(r["reused"] for r in reviews),
         "daily": [{"date": date, **values} for date, values in daily.items()],
         "steps": [{"name": s["name"], "seconds": round(s["seconds"] / len(reviews), 1)} for s in steps],
         "models": models,
-        "recent": [{k: r[k] for k in ("at", "kind", "outcome", "error", "clauses", "held", "seconds", "cost", "unpriced")}
+        "recent": [{k: r[k] for k in ("at", "kind", "outcome", "error", "clauses", "reused", "held", "seconds", "cost", "unpriced")}
                    for r in runs[:RECENT]],
     }
