@@ -42,7 +42,7 @@ app = FastAPI(title="전월세 계약서 검토", lifespan=_life)
 FRESH = {"Cache-Control": "no-cache"}  # 저장해 두더라도 새 버전이 있는지 매번 확인한다
 APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon.svg": "image/svg+xml",
              "icon-180.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
-LOOKS = {"font-regular.woff2": "font/woff2", "font-bold.woff2": "font/woff2", "guide-a.webp": "image/webp", "guide-b.webp": "image/webp"}
+LOOKS = {"pretendard-regular.woff2": "font/woff2", "pretendard-bold.woff2": "font/woff2", "guide-a.webp": "image/webp", "guide-b.webp": "image/webp"}
 KEEP = {"Cache-Control": "max-age=604800"}  # 크고 잘 바뀌지 않는 글꼴과 그림
 _reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번에 하나씩 읽는다
 
