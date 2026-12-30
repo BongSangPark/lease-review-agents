@@ -46,6 +46,7 @@ main{max-width:1400px;margin:0 auto;padding:24px 28px 64px}
 [hidden]{display:none!important}
 .sheet{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:22px;position:sticky;top:16px}
 h2{font-size:20px;margin:0 0 10px}
+.free{margin:0 0 12px;color:var(--good);font-weight:700;font-size:17px}
 .samples{display:flex;gap:6px;flex-wrap:wrap}
 .try{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
 .try p{font-size:18px;color:var(--ink2);margin:0 0 8px}.try b{color:var(--ink)}.try .hint{color:var(--link);font-weight:700}
@@ -191,6 +192,7 @@ td .chip{font-size:17px;padding:0 7px}
   <section id="review">
     <form class="sheet" id="form">
       <h2>내 계약서 검토하기</h2>
+      <p class="free" id="free" hidden>지금은 누구나 무료로 이용할 수 있습니다.</p>
       <div class="upload">
         <button type="button" id="pick">계약서 파일 올리기</button><span>PDF 1개 또는 사진 5장까지</span>
         <input id="file" type="file" accept="application/pdf,image/*" multiple hidden>
@@ -212,7 +214,7 @@ td .chip{font-size:17px;padding:0 7px}
       <button class="go" id="go">검토 시작</button>
       <p class="error" id="error" role="alert" hidden></p>
       <div class="try">
-        <p><b>처음이신가요?</b> 예시 계약서로 결과를 먼저 볼 수 있습니다. 접속 코드는 필요 없습니다.</p>
+        <p><b>처음이신가요?</b> 예시 계약서로 결과를 먼저 볼 수 있습니다.<span id="no-code" hidden> 접속 코드는 필요 없습니다.</span></p>
         <p class="hint">예시 계약서입니다. 클릭하면 예시 계약서가 보입니다.</p>
         <div class="samples" id="samples"></div>
       </div>
@@ -258,7 +260,7 @@ const BLANK = $("#clauses").innerHTML;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON = {위법:"✕",주의:"!",적정:"✓","판단 보류":"?"};
 const chip = v => `<span class="chip v-${esc(v)}"><span aria-hidden="true">${ICON[v] ?? "…"}</span>${esc(v)}</span>`;
-let info = {samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "", admin = false, folded = false;
+let info = {needs_code:true,samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "", admin = false, folded = false;
 try { folded = localStorage.getItem("lease-fold") === "1"; } catch {}
 
 function tab(name){
@@ -273,7 +275,7 @@ document.querySelector("nav").onclick = e => e.target.dataset.tab && tab(e.targe
 function layout(){
   $("#graph").hidden = !admin || folded; $("#fold-bar").hidden = !admin; $("#progress").hidden = !admin && !view;
   $("#fold").textContent = folded ? "보기" : "숨기기"; $("#fold").setAttribute("aria-expanded", !folded);
-  $("#to-ops").hidden = $("#logout").hidden = !admin; $("#to-login").hidden = admin; $("#code-box").hidden = admin;
+  $("#to-ops").hidden = $("#logout").hidden = !admin; $("#to-login").hidden = admin; $("#code-box").hidden = admin || !info.needs_code; $("#free").hidden = info.needs_code; $("#no-code").hidden = !info.needs_code;
 }
 $("#fold").onclick = () => { folded = !folded; try { localStorage.setItem("lease-fold", folded ? "1" : "0"); } catch {} layout(); };
 $("#to-login").onclick = () => { $("#login-error").hidden = true; $("#login").showModal(); $("#login-id").focus(); };
@@ -341,7 +343,7 @@ const base64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.o
 const isPdf = f => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 
 function needCode(){
-  if (admin || $("#code").value) return false;
+  if (admin || !info.needs_code || $("#code").value) return false;
   wantsCode = true; refresh(); fail("파일을 올리려면 먼저 접속 코드를 입력해 주세요."); $("#code").focus(); return true;
 }
 async function upload(files){
@@ -440,7 +442,7 @@ async function live(){
 $("#form").onsubmit = async e => {
   e.preventDefault(); if (running) return; fail("");
   if (!$("#text").value.trim()) { fail("계약서 파일을 올리거나 조항을 붙여 넣어 주세요. 아래 예시로 먼저 볼 수도 있습니다."); return $("#text").focus(); }
-  if (!picked && !admin && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 아래 예시는 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
+  if (!picked && !admin && info.needs_code && !$("#code").value) { fail("직접 입력한 계약서를 검토하려면 접속 코드가 필요합니다. 아래 예시는 코드 없이 볼 수 있습니다."); return $("#code").focus(); }
   running = true; $("#go").disabled = $("#pick").disabled = true; start();
   try { await (picked ? replay(picked.id) : live()); }
   catch (err) { light(null); $("#now").textContent = "검토를 마치지 못했습니다."; fail(err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message); }

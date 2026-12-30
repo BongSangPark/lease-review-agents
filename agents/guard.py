@@ -4,6 +4,7 @@
 """
 
 import logging
+import os
 import re
 import unicodedata
 
@@ -73,12 +74,19 @@ def check(text: str, clauses: list[dict]) -> None:
         raise Blocked("계약서 아님", "임대차 계약서로 보이지 않아 검토하지 않았습니다. 전월세 계약서의 조항을 넣어 주세요.")
 
 
+def free() -> bool:
+    """접속 코드 없이 누구나 검토하는 무료 모드인지. 정하지 않으면 코드가 필요하다."""
+    return os.getenv("FREE_REVIEW") == "1"
+
+
 def check_budget() -> None:
     """진행 중인 검토의 비용은 끝난 뒤에 더해지므로 한도를 조금 넘을 수 있다."""
     try:
         spent = metrics.spent_today()
-    except Exception as error:  # noqa: BLE001 — 기록을 읽지 못한다고 서비스를 닫지는 않는다
+    except Exception as error:  # noqa: BLE001
         log.error("budget not checked: %s", type(error).__name__)
+        if free():  # 누구나 쓸 때는 쓴 비용을 모르는 채로 열어 두지 않는다
+            raise Blocked("비용 한도", "지금은 검토를 받을 수 없습니다. 잠시 후 다시 시도해 주세요.")
         return
     if spent >= DAILY_LIMIT_USD:
         raise Blocked("비용 한도", "오늘 쓸 수 있는 검토 비용을 모두 썼습니다. 내일 다시 이용해 주세요. 예시 계약서는 계속 볼 수 있습니다.")

@@ -44,6 +44,8 @@ APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text
              "icon-180.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
 LOOKS = {"pretendard-regular.woff2": "font/woff2", "pretendard-bold.woff2": "font/woff2", "guide-a.webp": "image/webp", "guide-b.webp": "image/webp"}
 KEEP = {"Cache-Control": "max-age=604800"}  # 크고 잘 바뀌지 않는 글꼴과 그림
+MAX_RUNNING = 3  # 비용은 검토가 끝나야 합산되므로, 동시에 몰려 하루 한도를 크게 넘지 않게 한다
+_running = threading.BoundedSemaphore(MAX_RUNNING)
 _reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번에 하나씩 읽는다
 
 
@@ -59,7 +61,10 @@ class ReviewStream(StreamingResponse):
             await super().__call__(scope, receive, send)
         finally:
             with anyio.CancelScope(shield=True):
-                await run_in_threadpool(self.events.close)
+                try:
+                    await run_in_threadpool(self.events.close)
+                finally:
+                    _running.release()
 
 
 class ReviewRequest(BaseModel):
@@ -86,7 +91,7 @@ def _address(request: Request) -> str:
 
 
 def _check_code(request: Request, given: str) -> None:
-    if _is_admin(request):
+    if guard.free() or _is_admin(request):
         return
     expected = os.getenv("DEMO_CODE", "")
     if not expected:
@@ -147,6 +152,7 @@ def health() -> dict:
 @app.get("/api/samples")
 def samples() -> dict:
     return {
+        "needs_code": not guard.free(),
         "models": {"openai": OPENAI_MODEL, "claude": CLAUDE_MODEL},
         "limits": {"chars": MAX_CHARS, "clauses": MAX_CLAUSES, "bytes": documents.MAX_BYTES, "photos": documents.MAX_PHOTOS},
         "samples": [{"id": s["id"], "title": s["title"], "summary": s["summary"], "text": contract_text(s)}
@@ -177,11 +183,17 @@ def review(request: ReviewRequest, http: Request) -> StreamingResponse:
     _check_code(http, request.code)
     try:
         guard.check(request.text, split_clauses(request.text))  # 스트림을 열기 전에 입력 오류를 알려 준다
-        guard.check_budget()
     except guard.Blocked as error:
         raise _blocked("검토", error)
     except ContractError as error:
         raise HTTPException(422, str(error))
+    if not _running.acquire(blocking=False):
+        raise HTTPException(429, "지금 검토 중인 사람이 많습니다. 잠시 후 다시 시도해 주세요.")
+    try:
+        guard.check_budget()
+    except BaseException as error:
+        _running.release()
+        raise _blocked("검토", error) if isinstance(error, guard.Blocked) else error
 
     def stream():
         try:
@@ -218,10 +230,11 @@ async def extract(request: Request) -> dict:
         raise HTTPException(429, "다른 파일을 읽는 중입니다. 잠시 후 다시 시도해 주세요.")
     try:
         body = bytearray()
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > documents.MAX_BYTES * 1.4:  # base64는 원본보다 약 1.33배 크다
-                raise HTTPException(413, f"파일은 모두 합쳐 {documents.MAX_BYTES // 1024 // 1024}MB까지 올릴 수 있습니다.")
+        with anyio.fail_after(60):  # 아주 느리게 보내며 다른 사람을 막지 못하게 한다
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > documents.MAX_BYTES * 1.4:  # base64는 원본보다 약 1.33배 크다
+                    raise HTTPException(413, f"파일은 모두 합쳐 {documents.MAX_BYTES // 1024 // 1024}MB까지 올릴 수 있습니다.")
         try:
             files = json.loads(body)["files"]
         except (ValueError, KeyError, TypeError):
@@ -230,6 +243,8 @@ async def extract(request: Request) -> dict:
         return await run_in_threadpool(_read_files, files)
     except ContractError as error:
         raise HTTPException(422, str(error))
+    except TimeoutError:
+        raise HTTPException(408, "파일을 받는 데 너무 오래 걸렸습니다. 다시 시도해 주세요.")
     except HTTPException:
         raise
     except Exception as error:  # noqa: BLE001 — 계약서 내용이 섞일 수 있어 종류만 남긴다
