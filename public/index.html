@@ -67,6 +67,7 @@ textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid 
 .meta span:last-child{white-space:nowrap}.meta button{border:0;background:none;padding:0;margin-right:12px;color:var(--ink);text-decoration:underline;cursor:pointer}
 .live label{display:block;font-size:17px;font-weight:700}
 .live input{width:100%;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:4px 0 8px;background:var(--surface)}
+.live button{border:0;background:none;padding:0;margin:0 0 12px;color:var(--link);font-weight:700;text-decoration:underline;cursor:pointer}
 .live p{font-size:17px;color:var(--ink2);margin:0 0 12px}
 .go{width:100%;border:0;border-radius:99px;padding:12px;background:var(--btn);color:#fff;font-weight:700;cursor:pointer}
 .go:disabled{opacity:.5;cursor:default}
@@ -170,7 +171,7 @@ td .chip{font-size:17px;padding:0 7px}
     <h2 id="fb-title">문의/개선</h2>
     <div id="fb-fields">
       <label>내용<textarea id="fb-text" required minlength="5" maxlength="1000" placeholder="불편한 점이나 바라는 기능을 적어 주세요."></textarea></label>
-      <label>연락처 (선택)<input id="fb-contact" maxlength="100" autocomplete="off" placeholder="답변을 받을 이메일 등"></label>
+      <label><span id="fb-who">연락처 (선택)</span><input id="fb-contact" maxlength="100" autocomplete="off" placeholder="답변을 받을 이메일 등"></label>
       <p>적은 내용과 연락처는 텔레그램과 메일로 운영자에게 전송됩니다. 연락처로 자동 답장은 가지 않습니다. 계약서 원문이나 주민번호는 적지 마세요.</p>
     </div>
     <p id="fb-done" role="status" hidden>보냈습니다. 의견 고맙습니다.</p>
@@ -204,7 +205,8 @@ td .chip{font-size:17px;padding:0 7px}
       <div class="meta"><span id="mode"></span><span><button type="button" id="clear" hidden>모두 지우기</button><span id="count"></span></span></div>
       <div class="live" id="live" hidden>
         <div id="code-box"><label for="code">접속 코드</label>
-        <input id="code" type="password" autocomplete="off"></div>
+        <input id="code" type="password" autocomplete="off">
+        <button type="button" id="want-code">코드가 없으신가요? 문의하기</button></div>
         <p>입력한 조항은 OpenAI와 Anthropic API로 전송됩니다. 계약서 본문은 저장하지 않습니다. 판정 결과는 같은 문장을 다시 검토할 때 쓰려고 서버 메모리에 최대 24시간 둡니다. 주민번호·전화번호·계좌번호·이메일은 가린 뒤 보내지만, 이름과 주소는 직접 지워 주세요.</p>
       </div>
       <button class="go" id="go">검토 시작</button>
@@ -449,7 +451,18 @@ function fbShow(done, error = ""){
   $("#fb-fields").hidden = $("#fb-send").hidden = done; $("#fb-done").hidden = !done;
   $("#fb-error").textContent = error; $("#fb-error").hidden = !error;
 }
-$("#ask").onclick = () => { fbShow(false); $("#feedback").showModal(); $("#fb-text").focus(); };
+// 접속 코드를 부탁할 때는 답장을 받아야 하므로 연락처를 꼭 적게 한다. 코드는 운영자가 직접 보낸다
+const WANT = "접속 코드를 받고 싶습니다.";
+function fbOpen(code){
+  const text = $("#fb-text"), contact = $("#fb-contact");
+  if (code ? !text.value.trim() : text.value === WANT) text.value = code ? WANT : "";
+  contact.required = code; contact.placeholder = code ? "코드를 받을 이메일이나 전화번호" : "답변을 받을 이메일 등";
+  $("#fb-title").textContent = code ? "접속 코드 문의" : "문의/개선"; $("#fb-who").textContent = code ? "연락처" : "연락처 (선택)";
+  $("#fb-done").textContent = code ? "보냈습니다. 운영자가 확인한 뒤 적어 주신 연락처로 답장합니다." : "보냈습니다. 의견 고맙습니다.";
+  fbShow(false); $("#feedback").showModal(); (code ? contact : text).focus();
+}
+$("#ask").onclick = () => fbOpen(false);
+$("#want-code").onclick = () => fbOpen(true);
 $("#fb-close").onclick = () => $("#feedback").close();
 $("#fb-form").onsubmit = async e => {
   e.preventDefault(); if ($("#fb-send").disabled) return;
