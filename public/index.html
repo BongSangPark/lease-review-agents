@@ -99,6 +99,10 @@ textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid 
 .clause .body{grid-column:2}
 .clause p{margin:6px 0}
 .suggest{border-top:1px solid var(--line);padding-top:8px}
+.sub{display:block;font-size:17px;color:var(--ink2)}
+.todo{background:var(--warn-bg);border-radius:14px;padding:12px 16px;margin:10px 0}
+.todo ol{margin:4px 0 0;padding-left:24px}.todo li{margin:4px 0}.todo a{color:var(--link);font-weight:700}
+.say{display:block;background:var(--surface);border-radius:10px;padding:8px 12px;margin-top:6px}.todo small{font-size:16px;color:var(--ink2)}
 .again{font-size:17px;color:var(--ink2)}
 .suggest b,.cites b{font-size:17px;color:var(--ink2);display:block}
 details{margin-top:6px}
@@ -377,12 +381,34 @@ function apply(e){
 }
 function done(){
   const n = {}; for (const r of view.report) n[r.verdict] = (n[r.verdict] ?? 0) + 1;
-  return "검토 완료: " + ["위법","주의","적정","판단 보류"].filter(v => n[v]).map(v => `${v} ${n[v]}`).join(", ");
+  return "검토 완료: " + ["위법","주의","적정","판단 보류"].filter(v => n[v]).map(v => `${v === "판단 보류" ? "확인 필요" : v} ${n[v]}`).join(", ");
 }
+// <조언>
+// 합의하지 못한 조항. 모델끼리 주고받은 수정 지시 대신 사용자가 할 일을 알려 준다. 확실하지 않으면 안전하다고 말하지 않는다
+function claudeSays(turn){
+  if (turn.check.verdict_correct) return turn.draft.verdict;
+  const found = turn.check.feedback.match(/판정을\s*['"‘“]?(위법|주의|적정)['"’”]?\s*(?:으로|로)\s*(?:고치|고쳐|바꾸|바꿔|수정|변경|올리|올려|낮추|낮춰)/)
+    ?? turn.check.feedback.match(/판정[은을]?[^.]{0,20}아니라\s*['"‘“]?(위법|주의|적정)/);
+  return found?.[1] ?? "";
+}
+function advice(turns, error){
+  const last = turns.at(-1), risky = v => v === "위법" || v === "주의";
+  if (!last?.draft || last.check.by !== "Claude") return `<p class="verdict"><b>검토를 마치지 못했습니다.</b> 안전하다는 뜻이 아닙니다. 잠시 후 다시 검토해 주세요.</p><p class="again">까닭: ${esc(last?.check.feedback || error)}</p>`;
+  const openai = last.draft.verdict, claude = claudeSays(last), both = risky(openai) && risky(claude);
+  const lead = !both ? "<b>AI가 결론을 내지 못한 조항입니다.</b> 안전하다는 뜻이 아닙니다. 확인하기 전에는 문제가 있을 수 있다고 보세요."
+    : `<b>문제가 있는 조항으로 보세요.</b> ${openai === claude ? `두 AI 모두 '${openai}'${openai === "위법" ? "으로" : "로"} 봤고, 설명만 맞추지 못했습니다.` : `OpenAI는 '${openai}', Claude는 '${claude}'${claude === "위법" ? "으로" : "로"} 봤습니다. 정도만 다를 뿐 둘 다 문제가 있다고 봤습니다.`}`;
+  return `<p class="verdict">${lead}</p>
+    ${risky(openai) ? `<p><b class="sub">걱정되는 점</b>${esc(last.draft.reason)}</p>` : ""}
+    <div class="todo"><b>이렇게 하세요</b><ol>
+      <li>이 조항을 해결하기 전에는 서명하지 마세요.</li>
+      <li>임대인이나 공인중개사에게 이 조항을 빼거나 고쳐 달라고 하세요.${risky(openai) && last.draft.suggestion ? `<span class="say">${esc(last.draft.suggestion)}</span><small>AI가 제안한 문구이며 확정된 답이 아닙니다.</small>` : ""}</li>
+      <li>그래도 그대로 두자고 하면 서명 전에 대한법률구조공단에 물어보세요. 국번 없이 <a href="tel:132">132</a>, 평일, 통화료는 본인 부담입니다.</li></ol></div>`;
+}
+// </조언>
 function historyHtml(id){
   const turns = view.history.filter(h => h.clause_id === id);
   if (!turns.length) return view.reused.includes(id) ? `<p class="again">최근 24시간 안에 같은 문장을 검토해 채점까지 통과한 판정입니다.</p>` : "";
-  return `<details${turns.length > 1 ? " open" : ""}><summary>OpenAI와 Claude가 주고받은 기록 ${turns.length}회</summary>` + turns.map(h => `
+  return `<details><summary>OpenAI와 Claude가 주고받은 기록 ${turns.length}회</summary>` + turns.map(h => `
     <div class="round">${h.attempt}회차 · 검색된 조문: ${h.evidence.map(esc).join(", ")}</div>
     <div class="turn"><span class="who o">OpenAI</span><div>${h.draft ? `<p>${chip(h.draft.verdict)}</p><p>${esc(h.draft.reason)}</p>` : "<p>결과 없음</p>"}</div></div>
     <div class="turn"><span class="who ${h.check.by === "Claude" ? "c" : ""}">${h.check.by === "Claude" ? "Claude" : "규칙"}</span><div><p><b>${h.check.passed ? "통과" : "미통과"}</b></p><p>${esc(h.check.feedback)}</p>${!h.check.passed && h.check.search_query ? `<p>다시 검색: ${esc(h.check.search_query)}</p>` : ""}</div></div>`).join("") + "</details>";
@@ -391,10 +417,10 @@ function draw(){
   $("#clauses").innerHTML = view.clauses.map(c => {
     const final = view.report?.find(r => r.id === c.id), draft = view.drafts[c.id];
     const verdict = final?.verdict ?? (view.status[c.id] === "통과" ? draft?.verdict : null);
-    const reason = final ? final.reason : draft?.reason;
-    return `<article class="clause">${verdict ? chip(verdict) : `<span class="chip">${draft ? "평가 중" : "검토 중"}</span>`}
+    const reason = final ? final.reason : draft?.reason, held = verdict === "판단 보류";
+    return `<article class="clause">${held ? `<span class="chip v-주의"><span aria-hidden="true">?</span>확인 필요</span>` : verdict ? chip(verdict) : `<span class="chip">${draft ? "평가 중" : "검토 중"}</span>`}
       <p class="text">${esc(/^\d+$/.test(c.label) ? c.label + ". " : c.label + " ")}${esc(c.text)}</p>
-      <div class="body">${reason ? `<p>${final?.verdict === "판단 보류" ? `<b>${view.history.findLast(h => h.clause_id === c.id)?.check.by === "Claude" ? "두 모델이 합의하지 못했습니다. 마지막 평가 의견:" : "검토를 마치지 못했습니다:"}</b> ` : ""}${esc(reason)}</p>` : ""}
+      <div class="body">${held ? advice(view.history.filter(h => h.clause_id === c.id), reason) : reason ? `<p>${esc(reason)}</p>` : ""}
       ${final?.citations.length ? `<div class="cites">${final.citations.map(a => `<details><summary>${esc(a.id)} (${esc(a.title)})</summary><div class="law">${esc(a.text)}</div></details>`).join("")}</div>` : ""}
       ${final?.suggestion ? `<p class="suggest"><b>바꿔 쓸 문구</b>${esc(final.suggestion)}</p>` : ""}
       ${final ? historyHtml(c.id) : ""}</div></article>`;
