@@ -185,13 +185,13 @@ def me(request: Request) -> dict:
 
 @app.post("/api/visit")
 def visit(request: Request, response: Response) -> dict:
-    """화면을 열 때마다 부른다. 쿠키에는 다녀갔다는 표시만 있고 사람을 구별하는 값은 없다."""
+    """화면을 열 때마다 부른다. 쿠키에는 다녀간 날짜만 있고 사람을 구별하는 값은 없다."""
     try:
-        today = metrics.visits(VISIT not in request.cookies)
+        day, today = metrics.visits(request.cookies.get(VISIT, ""))
     except sqlite3.Error as error:
         log.error("visit not counted: %s", type(error).__name__)
         raise HTTPException(503, "방문 수를 읽지 못했습니다.")
-    _keep(response, VISIT, "1", VISIT_SECONDS)
+    _keep(response, VISIT, day, VISIT_SECONDS)
     return {"today": today}
 
 

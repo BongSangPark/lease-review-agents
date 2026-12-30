@@ -68,3 +68,17 @@ def test_a_failed_review_asks_to_try_again(history):
 
 def test_old_wording_is_gone():
     assert "두 모델이 합의하지 못했습니다" not in PAGE
+
+
+def test_summary_shows_each_verdict_as_a_label():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node가 없습니다")
+    icon = re.search(r"^const ICON = .*$", PAGE, re.M)[0]
+    chip = re.search(r"^const chip = .*$", PAGE, re.M)[0]
+    done = re.search(r"^function done\(\)\{.*?^\}", PAGE, re.S | re.M)[0]
+    rows = [{"verdict": v} for v in ("위법", "위법", "적정", "판단 보류")]
+    script = f"const esc = s => String(s ?? '');\n{icon}\n{chip}\nconst view = {{report: {json.dumps(rows)}}};\n{done}\nconsole.log(done());"
+    out = subprocess.run([node, "-"], input=script, capture_output=True, encoding="utf-8", check=True).stdout
+    assert re.sub(r"<[^>]+>", "", out).startswith("검토 완료")
+    assert out.count('class="chip') == 3 and "위법 2" in out and "적정 1" in out and "확인 필요 1" in out and "판단 보류" not in out

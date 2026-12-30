@@ -69,16 +69,16 @@ def _open() -> sqlite3.Connection:
     return db
 
 
-def visits(new: bool) -> int:
-    """오늘(서울 시간) 방문 수. 누가 왔는지는 남기지 않고 날짜별 숫자만 둔다."""
+def visits(last: str) -> tuple[str, int]:
+    """오늘(서울 시간) 날짜와 방문 수. last는 이 브라우저가 마지막으로 센 날짜다. 누가 왔는지는 남기지 않고 날짜별 숫자만 둔다."""
     now = datetime.fromtimestamp(time.time(), SEOUL)
     today = f"{now:%Y-%m-%d}"
     with closing(_open()) as db, db:
-        if new:
+        if last != today:
             db.execute("INSERT INTO visits VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1", (today,))
             db.execute("DELETE FROM visits WHERE day < ?", (f"{now - timedelta(days=KEEP_DAYS):%Y-%m-%d}",))
         found = db.execute("SELECT count FROM visits WHERE day = ?", (today,)).fetchone()
-    return found[0] if found else 0
+    return today, found[0] if found else 0
 
 
 def _save(run: Run, at: float, seconds: float, outcome: str) -> None:

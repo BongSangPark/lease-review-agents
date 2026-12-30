@@ -1,6 +1,7 @@
 """상단에 보여 주는 오늘 방문 수."""
 
 import os
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -34,7 +35,7 @@ def test_each_browser_counts_once_until_it_has_been_away():
 def test_cookie_only_says_that_someone_was_here(monkeypatch):
     monkeypatch.setenv("PUBLIC_PATH", "/lease/")
     cookie = TestClient(server.app).post("/api/visit").headers["set-cookie"].lower()
-    assert cookie.startswith("lease_visit=1;") and "max-age=1800" in cookie
+    assert re.match(r"lease_visit=\d{4}-\d\d-\d\d;", cookie) and "max-age=1800" in cookie
     assert "path=/lease/;" in cookie and "secure" in cookie and "httponly" in cookie
 
 
@@ -44,6 +45,16 @@ def test_count_starts_again_at_midnight_in_seoul(monkeypatch):
     assert visit(TestClient(server.app)) == 1 and visit(TestClient(server.app)) == 2
     monkeypatch.setattr(metrics.time, "time", lambda: late + 120)
     assert visit(TestClient(server.app)) == 1
+
+
+def test_a_visit_across_midnight_counts_for_the_new_day(monkeypatch):
+    """어제 받은 쿠키가 남아 있어도 화면을 보고 있는 사람에게 0회라고 하지 않는다."""
+    late = datetime(2026, 12, 30, 23, 59, tzinfo=metrics.SEOUL).timestamp()
+    client = TestClient(server.app)
+    monkeypatch.setattr(metrics.time, "time", lambda: late)
+    assert visit(client) == 1
+    monkeypatch.setattr(metrics.time, "time", lambda: late + 120)
+    assert visit(client) == 1 and visit(client) == 1
 
 
 def test_only_a_number_per_day_is_stored_and_old_days_are_removed():
