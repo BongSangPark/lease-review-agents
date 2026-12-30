@@ -14,9 +14,9 @@
 <style>
 @font-face{font-family:"Pretendard";src:url(pretendard-regular.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Pretendard";src:url(pretendard-bold.woff2) format("woff2");font-weight:700;font-display:swap}
-:root{color-scheme:light;--page:#f3f7fc;--surface:#fff;--ink:#26324a;--ink2:#5a6680;--line:#dde5ef;--btn:#1f6fd0;--shade:0 3px 14px rgb(38 70 120/.07);--hero:#e3eefc;--openai:#257de0;--claude:#f47230;
+:root{color-scheme:light;--page:#f3f7fc;--surface:#fff;--ink:#26324a;--ink2:#5a6680;--line:#dde5ef;--btn:#1f6fd0;--shade:0 3px 14px rgb(38 70 120/.07);--link:#1f6fd0;--hero:#e3eefc;--openai:#257de0;--claude:#f47230;
 --bad:#c92f30;--warn:#8a5d00;--good:#00721a;--hold:#5d5f5a;--bad-bg:#fdeceb;--warn-bg:#fdf3dc;--good-bg:#e8f5e9;--hold-bg:#e9eef5;--act:#eef4fc}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#12161d;--surface:#1b212b;--ink:#eef1f6;--ink2:#a9b3c3;--line:#303a48;--btn:#1f6fd0;--shade:none;--hero:#1d3150;--openai:#338ced;--claude:#e76624;
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#12161d;--surface:#1b212b;--ink:#eef1f6;--ink2:#a9b3c3;--line:#303a48;--btn:#1f6fd0;--shade:none;--link:#7db6f5;--hero:#1d3150;--openai:#338ced;--claude:#e76624;
 --bad:#ff8f8c;--warn:#f0bd55;--good:#6fd580;--hold:#b5b7b1;--bad-bg:#3a1c1c;--warn-bg:#352b14;--good-bg:#16301b;--hold-bg:#2a323f;--act:#1d3150}}
 *{box-sizing:border-box}
 h1,h2,.tile strong{letter-spacing:-.02em}
@@ -48,7 +48,7 @@ main{max-width:1400px;margin:0 auto;padding:24px 28px 64px}
 h2{font-size:20px;margin:0 0 10px}
 .samples{display:flex;gap:6px;flex-wrap:wrap}
 .try{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
-.try p{font-size:18px;color:var(--ink2);margin:0 0 8px}.try b{color:var(--ink)}
+.try p{font-size:18px;color:var(--ink2);margin:0 0 8px}.try b{color:var(--ink)}.try .hint{color:var(--link);font-weight:700}
 .example{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--warn-bg);border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .example p{flex:1 1 200px;margin:0;font-size:18px}.example b{color:var(--warn)}
 .example button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 14px;font-size:18px;font-weight:700;cursor:pointer}
@@ -211,6 +211,7 @@ td .chip{font-size:17px;padding:0 7px}
       <p class="error" id="error" role="alert" hidden></p>
       <div class="try">
         <p><b>처음이신가요?</b> 예시 계약서로 결과를 먼저 볼 수 있습니다. 접속 코드는 필요 없습니다.</p>
+        <p class="hint">예시 계약서입니다. 클릭하면 예시 계약서가 보입니다.</p>
         <div class="samples" id="samples"></div>
       </div>
     </form>
