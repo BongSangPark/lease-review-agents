@@ -45,6 +45,7 @@ APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text
              "icon-180.png": "image/png", "icon-192.png": "image/png", "icon-512.png": "image/png"}
 LOOKS = {"pretendard-regular.woff2": "font/woff2", "pretendard-bold.woff2": "font/woff2", "guide-a.webp": "image/webp", "guide-b.webp": "image/webp"}
 KEEP = {"Cache-Control": "max-age=604800"}  # 크고 잘 바뀌지 않는 글꼴과 그림
+VISIT, VISIT_SECONDS = "lease_visit", 1800  # 30분 안에 다시 열면 같은 방문으로 본다
 MAX_RUNNING = 3  # 비용은 검토가 끝나야 합산되므로, 동시에 몰려 하루 한도를 크게 넘지 않게 한다
 _running = threading.BoundedSemaphore(MAX_RUNNING)
 _reading = threading.Lock()  # 메모리가 작은 서버라 파일은 한 번에 하나씩 읽는다
@@ -180,6 +181,18 @@ def _member_id(request: Request) -> str:
 def me(request: Request) -> dict:
     is_admin = _is_admin(request)
     return {"admin": is_admin, "member": None if is_admin else _member(request)}
+
+
+@app.post("/api/visit")
+def visit(request: Request, response: Response) -> dict:
+    """화면을 열 때마다 부른다. 쿠키에는 다녀갔다는 표시만 있고 사람을 구별하는 값은 없다."""
+    try:
+        today = metrics.visits(VISIT not in request.cookies)
+    except sqlite3.Error as error:
+        log.error("visit not counted: %s", type(error).__name__)
+        raise HTTPException(503, "방문 수를 읽지 못했습니다.")
+    _keep(response, VISIT, "1", VISIT_SECONDS)
+    return {"today": today}
 
 
 @app.post("/api/signup")

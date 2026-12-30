@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY, at REAL NOT NULL, kind 
 CREATE TABLE IF NOT EXISTS steps (run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE, name TEXT NOT NULL, seconds REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS calls (run_id INTEGER NOT NULL REFERENCES runs(id) ON DELETE CASCADE, step TEXT NOT NULL, model TEXT NOT NULL,
     input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL, seconds REAL NOT NULL, cost REAL);
+CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS runs_at ON runs(at);
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id);
 CREATE INDEX IF NOT EXISTS calls_run ON calls(run_id);
@@ -66,6 +67,18 @@ def _open() -> sqlite3.Connection:
         db.close()
         raise
     return db
+
+
+def visits(new: bool) -> int:
+    """오늘(서울 시간) 방문 수. 누가 왔는지는 남기지 않고 날짜별 숫자만 둔다."""
+    now = datetime.fromtimestamp(time.time(), SEOUL)
+    today = f"{now:%Y-%m-%d}"
+    with closing(_open()) as db, db:
+        if new:
+            db.execute("INSERT INTO visits VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1", (today,))
+            db.execute("DELETE FROM visits WHERE day < ?", (f"{now - timedelta(days=KEEP_DAYS):%Y-%m-%d}",))
+        found = db.execute("SELECT count FROM visits WHERE day = ?", (today,)).fetchone()
+    return found[0] if found else 0
 
 
 def _save(run: Run, at: float, seconds: float, outcome: str) -> None:
