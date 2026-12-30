@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로그인 - 전월세 계약서 검토</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1b212b" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:"Pretendard";src:url(pretendard-regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Pretendard";src:url(pretendard-bold.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:light;--page:#f3f7fc;--surface:#fff;--ink:#26324a;--ink2:#5a6680;--line:#dde5ef;--field:#8793a8;--btn:#1f6fd0;--act:#eef4fc;--shade:0 3px 14px rgb(38 70 120/.07);--link:#1f6fd0;--hero:#e3eefc;--bad:#c92f30;--good:#00721a}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#12161d;--surface:#1b212b;--ink:#eef1f6;--ink2:#a9b3c3;--line:#303a48;--field:#6d798c;--btn:#1f6fd0;--act:#1d3150;--shade:none;--link:#7db6f5;--hero:#1d3150;--bad:#ff8f8c;--good:#6fd580}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:18px/1.65 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:16px 28px;background:var(--surface);border-bottom:1px solid var(--line)}
+header b{font-size:23px;letter-spacing:-.02em}
+header a{margin-left:auto;color:inherit}
+main{max-width:480px;margin:0 auto;padding:28px 16px 64px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shade);overflow:hidden}
+.hello{display:flex;align-items:flex-end;gap:14px;background:var(--hero);padding:12px 24px 0}
+.hello img{width:104px;height:auto;flex:none;display:block}
+.hello div{align-self:center;padding-bottom:10px}
+h1{font-size:27px;line-height:1.35;letter-spacing:-.02em;margin:0}
+.hello p{margin:2px 0 0;color:var(--ink2);font-size:17px}
+.inside{padding:22px 24px 26px}
+#account form{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
+h2{font-size:20px;margin:0 0 6px}
+label{display:block;font-weight:700;font-size:17px}
+input:not([type=checkbox]){display:block;width:100%;border:1px solid var(--field);border-radius:12px;padding:10px 12px;margin-top:4px;background:var(--surface);font-weight:400;font-size:18px}
+.tip{color:var(--ink2);font-size:16px;margin:4px 0 14px}
+.tip.ok{color:var(--good)}.tip.no{color:var(--bad)}
+.show{display:flex;gap:8px;align-items:center;font-weight:400;margin:10px 0 16px;width:fit-content;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(--btn)}
+.kept{background:var(--page);border-radius:14px;padding:14px 16px;margin:0 0 12px;font-size:16px}
+.kept b{display:block;margin-bottom:4px;font-size:17px}
+.kept ul{margin:0;padding-left:20px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px;cursor:pointer}.agree input{margin-top:5px}
+.go,.plain{width:100%;border-radius:99px;padding:12px;font-weight:700;cursor:pointer}
+.go{border:0;background:var(--btn);color:#fff}
+.plain{border:1px solid var(--field);background:none}
+.plain.bad{color:var(--bad);border-color:currentColor}
+.go:disabled,.plain:disabled{opacity:.5;cursor:default}
+.error{color:var(--bad);margin:12px 0 0}
+.done{color:var(--good);font-weight:700;margin:12px 0 0}
+.other{text-align:center;margin:18px 0 0}
+.other a{color:var(--link);font-weight:700}
+.facts{margin:0 0 18px}
+</style>
+</head>
+<body>
+<header><b>전월세 계약서 검토</b><a href="./">계약서 검토로 돌아가기</a></header>
+<main>
+  <section class="card" id="login" hidden>
+    <div class="hello"><img src="guide-a.webp" width="560" height="560" alt=""><div><h1>로그인</h1><p>다시 오셨네요, 반가워요.</p></div></div>
+    <div class="inside">
+      <form data-to="api/login">
+        <label>아이디<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="100"></label><p class="tip"></p>
+        <label>비밀번호<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+        <label class="show"><input type="checkbox" data-show>비밀번호 보기</label>
+        <button class="go">로그인</button>
+        <p class="error" role="alert" hidden></p>
+      </form>
+      <p class="other">아직 회원이 아니신가요? <a href="signup">회원가입</a></p>
+    </div>
+  </section>
+
+  <section class="card" id="signup" hidden>
+    <div class="hello"><img src="guide-b.webp" width="560" height="560" alt=""><div><h1>회원가입</h1><p>아이디와 비밀번호만 있으면 돼요.</p></div></div>
+    <div class="inside">
+      <form data-to="api/signup">
+        <label>아이디<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="4" maxlength="20" pattern="[A-Za-z0-9_\-]{4,20}" title="영문, 숫자, 밑줄(_), 붙임표(-)로 4~20자" aria-describedby="id-tip"></label>
+        <p class="tip" id="id-tip">영문, 숫자, 밑줄(_), 붙임표(-)로 4~20자. 이름이나 전화번호는 넣지 마세요.</p>
+        <label>비밀번호<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" aria-describedby="pw-tip"></label>
+        <p class="tip" id="pw-tip">8자 이상. 잊으면 찾아 드릴 수 없으니 잘 보관해 주세요.</p>
+        <label>비밀번호 확인<input name="again" type="password" autocomplete="new-password" required maxlength="200" aria-describedby="same"></label>
+        <p class="tip" id="same" role="status"></p>
+        <label class="show"><input type="checkbox" data-show>비밀번호 보기</label>
+        <div class="kept"><b>개인정보 수집 안내</b><ul>
+          <li>모으는 것: 아이디, 비밀번호(알아볼 수 없게 바꾼 값), 가입 시각</li>
+          <li>쓰는 곳: 회원 확인과 로그인 유지</li>
+          <li>보관 기간: 탈퇴할 때까지. 탈퇴하면 바로 지웁니다.</li>
+          <li>접속 주소는 반복 시도를 막는 데만 쓰고 저장하지 않습니다.</li>
+          <li>동의하지 않아도 됩니다. 가입할 수는 없지만, 계약서 검토는 가입 없이도 이용할 수 있습니다.</li>
+        </ul></div>
+        <label class="agree"><input type="checkbox" name="agree" required><span>만 14세 이상이며, 개인정보 수집에 동의합니다. (필수)</span></label>
+        <button class="go">가입하기</button>
+        <p class="error" role="alert" hidden></p>
+      </form>
+      <p class="other">이미 회원이신가요? <a href="login">로그인</a></p>
+    </div>
+  </section>
+
+  <section class="card" id="account" hidden>
+    <div class="hello"><img src="guide-a.webp" width="560" height="560" alt=""><div><h1>내 계정</h1><p id="who"></p></div></div>
+    <div class="inside">
+      <p class="facts" id="facts"></p>
+      <button type="button" class="plain" id="logout">로그아웃</button>
+      <p class="error" id="logout-error" role="alert" hidden></p>
+      <form data-to="api/account/password">
+        <h2>비밀번호 바꾸기</h2>
+        <p class="tip">바꾸면 로그인해 둔 다른 기기에서는 로그아웃됩니다.</p>
+        <input name="user" class="user" autocomplete="username" hidden>
+        <label>지금 비밀번호<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p class="tip"></p>
+        <label>새 비밀번호<input name="new" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label><p class="tip">8자 이상</p>
+        <label>새 비밀번호 확인<input name="again" type="password" autocomplete="new-password" required maxlength="200"></label><p class="tip" role="status"></p>
+        <button class="go">비밀번호 바꾸기</button>
+        <p class="error" role="alert" hidden></p><p class="done" role="status" hidden>비밀번호를 바꿨습니다.</p>
+      </form>
+      <form data-to="api/account/delete">
+        <h2>회원 탈퇴</h2>
+        <p class="tip">아이디와 비밀번호를 바로 지우며 되돌릴 수 없습니다.</p>
+        <label>비밀번호<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p class="tip"></p>
+        <button class="plain bad">탈퇴하기</button>
+        <p class="error" role="alert" hidden></p>
+      </form>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const page = location.pathname.split("/").pop(), section = document.getElementById(page);
+document.title = section.querySelector("h1").textContent + " - 전월세 계약서 검토";
+
+async function send(path, body) {
+  let res;
+  try { res = await fetch(path, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body ?? {})}); }
+  catch { throw new Error("서버에 연결하지 못했습니다."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+}
+function show(node, message) { node.textContent = message; node.hidden = !message; }
+
+for (const form of document.forms) {
+  const {again} = form.elements, first = form.elements.new ?? form.elements.password, error = form.querySelector(".error"), done = form.querySelector(".done");
+  const compare = () => {
+    const tip = again.closest("label").nextElementSibling, same = again.value === first.value;
+    tip.textContent = !again.value ? "" : same ? "✓ 두 비밀번호가 같습니다." : "두 비밀번호가 다릅니다.";
+    tip.className = `tip ${again.value ? (same ? "ok" : "no") : ""}`;
+    return same;
+  };
+  form.oninput = () => { show(error, ""); if (done) done.hidden = true; if (again) compare(); };
+  form.querySelector("[data-show]")?.addEventListener("change", e => { for (const name of ["password", "again"]) if (form.elements[name]) form.elements[name].type = e.target.checked ? "text" : "password"; });
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (again && !compare()) return again.focus();
+    if (form.dataset.to.endsWith("delete") && !confirm("정말 탈퇴할까요? 되돌릴 수 없습니다.")) return;
+    const button = form.querySelector("button"), body = {};
+    for (const name of ["id", "password", "new"]) if (form.elements[name]) body[name] = form.elements[name].value;
+    if (form.elements.agree) body.agree = form.elements.agree.checked;
+    button.disabled = true; show(error, "");
+    try {
+      await send(form.dataset.to, body);
+      if (!done) return location.replace("./");
+      form.reset(); compare(); done.hidden = false;
+    } catch (failure) { show(error, failure.message); }
+    button.disabled = false;
+  };
+}
+$("#logout").onclick = async () => { try { await send("api/logout"); location.replace("./"); } catch (failure) { show($("#logout-error"), failure.message); } };
+
+(async () => {
+  let me = {};
+  try { me = await (await fetch("api/me")).json(); } catch {}
+  if (page === "account") {
+    if (!me.member) return location.replace(me.admin ? "./" : "login");
+    $("#who").textContent = `${me.member.id} 님, 안녕하세요.`;
+    $("#facts").textContent = `가입한 날: ${new Date(me.member.joined * 1000).toLocaleDateString("ko-KR", {year: "numeric", month: "long", day: "numeric"})}`;
+    for (const user of document.querySelectorAll(".user")) user.value = me.member.id;
+  } else if (me.member || me.admin) return location.replace("./");
+  section.hidden = false;
+  if (page !== "account") section.querySelector("input").focus();
+})();
+</script>
+</body>
+</html>

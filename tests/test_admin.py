@@ -26,11 +26,11 @@ def login(client, name="owner", password=PASSWORD, address="1.1.1.1"):
 
 
 def test_login_opens_operations_and_logout_closes_them(client):
-    assert client.get("/api/admin").json() == {"admin": False} and client.get("/api/ops").status_code == 401
+    assert client.get("/api/me").json()["admin"] is False and client.get("/api/ops").status_code == 401
     assert login(client).status_code == 200
-    assert client.get("/api/admin").json() == {"admin": True} and client.get("/api/ops").status_code == 200
-    client.post("/api/admin/logout")
-    assert client.get("/api/admin").json() == {"admin": False} and client.get("/api/ops").status_code == 401
+    assert client.get("/api/me").json()["admin"] is True and client.get("/api/ops").status_code == 200
+    client.post("/api/logout")
+    assert client.get("/api/me").json()["admin"] is False and client.get("/api/ops").status_code == 401
 
 
 def test_access_code_does_not_open_operations(client):

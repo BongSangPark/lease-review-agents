@@ -10,14 +10,14 @@ DynamicUser=yes
 WorkingDirectory=/opt/lease-review/app
 EnvironmentFile=/etc/lease-review.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-# 관리자 로그인 쿠키를 이 경로와 HTTPS에서만 쓴다
+# 로그인 쿠키를 이 경로와 HTTPS에서만 쓴다
 Environment=PUBLIC_PATH=/lease/
 ExecStart=/opt/lease-review/venv/bin/python -m uvicorn api.index:app --host 127.0.0.1 --port 8780 --no-access-log
 # 같은 서버의 다른 서비스를 지키기 위해 메모리가 부족하면 이 서비스가 먼저 종료된다
 MemoryMax=320M
 OOMScoreAdjust=800
 CPUWeight=50
-# 운영 기록(metrics.sqlite)과 법령 확인 결과(law-check.json)만 여기에 쓴다
+# 운영 기록(metrics.sqlite), 회원 정보(members.sqlite), 법령 확인 결과(law-check.json)만 여기에 쓴다
 StateDirectory=lease-review
 StateDirectoryMode=0700
 NoNewPrivileges=true

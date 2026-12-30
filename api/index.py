@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 import threading
 from contextlib import asynccontextmanager
@@ -17,10 +18,10 @@ sys.path.insert(0, str(ROOT))
 import anyio  # noqa: E402
 from fastapi import FastAPI, HTTPException, Query, Request, Response  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from agents import admin, documents, feedback, guard, lawcheck, metrics, release  # noqa: E402
+from agents import admin, documents, feedback, guard, lawcheck, members, metrics, release  # noqa: E402
 from agents.config import CLAUDE_MODEL, DATA, OPENAI_MODEL  # noqa: E402
 from agents.contract import MAX_CHARS, MAX_CLAUSES, ContractError, split_clauses  # noqa: E402
 from agents.graph import stream_events  # noqa: E402
@@ -77,6 +78,18 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=200)
 
 
+class SignupRequest(LoginRequest):
+    agree: bool = False
+
+
+class PasswordRequest(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class NewPasswordRequest(PasswordRequest):
+    new: str = Field(max_length=200)
+
+
 class FeedbackRequest(BaseModel):
     text: str
     contact: str = ""
@@ -109,9 +122,84 @@ def _read(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-@app.get("/api/admin")
-def admin_state(request: Request) -> dict:
-    return {"admin": _is_admin(request)}
+@app.exception_handler(members.Refused)
+def member_refused(_: Request, error: members.Refused) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, error.status)
+
+
+@app.exception_handler(sqlite3.Error)
+def storage_failed(_: Request, error: sqlite3.Error) -> JSONResponse:
+    log.error("storage failed: %s", type(error).__name__)
+    return JSONResponse({"detail": "회원 정보를 읽지 못했습니다. 잠시 후 다시 시도해 주세요."}, 503)
+
+
+def _keep(response: Response, name: str, value: str, seconds: int) -> None:
+    path = os.getenv("PUBLIC_PATH")  # 공개 서버에서만 정한다. 같은 주소의 다른 앱에는 쿠키를 보내지 않는다
+    response.set_cookie(name, value, max_age=seconds, path=path or "/", secure=bool(path), httponly=True, samesite="strict")
+
+
+def _forget(response: Response, name: str) -> None:
+    response.delete_cookie(name, path=os.getenv("PUBLIC_PATH") or "/")
+
+
+def _member(request: Request) -> dict | None:
+    return members.current(request.cookies.get(members.COOKIE, ""))
+
+
+def _signed_in(request: Request) -> str:
+    if member := _member(request):
+        return member["id"]
+    raise HTTPException(401, "로그인해 주세요.")
+
+
+@app.get("/api/me")
+def me(request: Request) -> dict:
+    is_admin = _is_admin(request)
+    return {"admin": is_admin, "member": None if is_admin else _member(request)}
+
+
+@app.post("/api/signup")
+def signup(given: SignupRequest, request: Request, response: Response) -> dict:
+    if not given.agree:
+        raise HTTPException(422, "개인정보 수집에 동의해야 가입할 수 있습니다.")
+    _keep(response, members.COOKIE, members.signup(given.id, given.password, _address(request)), members.SESSION)
+    _forget(response, admin.COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/login")
+def login(given: LoginRequest, request: Request, response: Response) -> dict:
+    """회원과 관리자가 같은 화면에서 로그인한다."""
+    if admin.ready() and given.id.strip() == os.environ["ADMIN_ID"]:
+        given.id = given.id.strip()
+        result = admin_login(given, request, response)
+        _forget(response, members.COOKIE)
+        return result
+    _keep(response, members.COOKIE, members.login(given.id, given.password, _address(request)), members.SESSION)
+    _forget(response, admin.COOKIE)
+    return {"admin": False}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response) -> dict:
+    members.logout(request.cookies.get(members.COOKIE, ""))
+    _forget(response, members.COOKIE)
+    _forget(response, admin.COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/account/password")
+def change_password(given: NewPasswordRequest, request: Request, response: Response) -> dict:
+    token = members.change_password(_signed_in(request), given.password, given.new, _address(request))
+    _keep(response, members.COOKIE, token, members.SESSION)
+    return {"ok": True}
+
+
+@app.post("/api/account/delete")
+def leave(given: PasswordRequest, request: Request, response: Response) -> dict:
+    members.leave(_signed_in(request), given.password, _address(request))
+    _forget(response, members.COOKIE)
+    return {"ok": True}
 
 
 @app.post("/api/admin/login")
@@ -123,16 +211,8 @@ def admin_login(given: LoginRequest, request: Request, response: Response) -> di
             raise HTTPException(401, "아이디나 비밀번호가 맞지 않습니다.")
     except admin.TooMany:
         raise HTTPException(429, "여러 번 틀려 잠시 로그인할 수 없습니다. 10분 뒤에 다시 시도해 주세요.")
-    path = os.getenv("PUBLIC_PATH")  # 공개 서버에서만 정한다. 같은 주소의 다른 앱에는 쿠키를 보내지 않는다
-    response.set_cookie(admin.COOKIE, admin.issue(), max_age=admin.SESSION, path=path or "/",
-                        secure=bool(path), httponly=True, samesite="strict")
+    _keep(response, admin.COOKIE, admin.issue(), admin.SESSION)
     return {"admin": True}
-
-
-@app.post("/api/admin/logout")
-def admin_logout(response: Response) -> dict:
-    response.delete_cookie(admin.COOKIE, path=os.getenv("PUBLIC_PATH") or "/")
-    return {"admin": False}
 
 
 @app.get("/api/health")
@@ -277,7 +357,7 @@ def operations(request: Request, days: int = Query(7, ge=1, le=metrics.KEEP_DAYS
     if not _is_admin(request):
         raise HTTPException(401, "관리자로 로그인해 주세요.")
     try:
-        return {**metrics.summary(days), "daily_limit": guard.DAILY_LIMIT_USD, "law_check": lawcheck.load()}
+        return {**metrics.summary(days), "daily_limit": guard.DAILY_LIMIT_USD, "law_check": lawcheck.load(), "members": members.count()}
     except Exception as error:  # noqa: BLE001
         log.error("operations failed: %s", type(error).__name__)
         raise HTTPException(503, "운영 기록을 읽지 못했습니다. 서버의 기록 파일을 확인해 주세요.")
@@ -296,6 +376,13 @@ def check_laws(request: Request) -> dict:
 @app.get("/ops")
 def operations_page() -> FileResponse:
     return FileResponse(ROOT / "public" / "ops.html", headers=FRESH)
+
+
+@app.get("/login")
+@app.get("/signup")
+@app.get("/account")
+def member_page() -> FileResponse:
+    return FileResponse(ROOT / "public" / "member.html", headers=FRESH)
 
 
 @app.get("/")

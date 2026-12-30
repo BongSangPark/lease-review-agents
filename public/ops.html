@@ -194,7 +194,7 @@ function draw(d) {
     tile("다시 쓴 판정", d.clauses ? Math.round(d.reused / d.clauses * 100) + "%" : "-", `조항 ${count(d.clauses)}개 중 ${count(d.reused)}개`),
     tile("막은 요청", count(stopped.reduce((sum, [, n]) => sum + n, 0)) + "건", stopped.map(([name, n]) => `${name} ${count(n)}`).join(", ") || "모델을 부르기 전에 막은 요청"))];
   const full = d.today_cost >= d.daily_limit;
-  parts.unshift(el("p", {className: full ? "note" : "muted"}, `오늘 쓴 비용 ${money(d.today_cost)} / 하루 한도 ${money(d.daily_limit)}` + (full ? ". 한도에 닿아 새 검토와 파일 읽기를 멈췄습니다. 자정에 다시 열립니다." : "")));
+  parts.unshift(el("p", {className: full ? "note" : "muted"}, `오늘 쓴 비용 ${money(d.today_cost)} / 하루 한도 ${money(d.daily_limit)} · 회원 ${d.members.toLocaleString()}명` + (full ? ". 한도에 닿아 새 검토와 파일 읽기를 멈췄습니다. 자정에 다시 열립니다." : "")));
   if (d.unpriced) parts.push(el("p", {className: "note"}, `단가를 모르는 모델 호출이 ${count(d.unpriced)}번 있어 실제 비용은 더 큽니다. agents/pricing.py에 단가를 추가해 주세요.`));
   const c = d.law_check;
   if (c?.at && c.changed.length + c.removed.length + c.added.length) parts.unshift(el("p", {className: "note"}, "법이 바뀌어 앱의 조문과 다릅니다. 아래 ‘법령 최신 확인’을 봐 주세요."));

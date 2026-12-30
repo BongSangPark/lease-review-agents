@@ -76,7 +76,6 @@ textarea{display:block;width:100%;height:370px;resize:vertical;border:1px solid 
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shade);padding:18px 22px;margin-bottom:16px}
 .graph{overflow-x:auto}
 .fold{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.fold small{font-weight:400;font-size:16px;color:var(--ink2);margin-left:6px}
-footer{text-align:center;margin-top:36px}footer button{border:0;background:none;color:var(--ink2);font-size:17px;cursor:pointer;text-decoration:underline;padding:8px}
 .graph svg{display:block;width:100%;min-width:640px;height:auto}
 .node rect{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
 .node text{fill:var(--ink);font-size:18px;text-anchor:middle;font-weight:700}
@@ -146,6 +145,9 @@ td .chip{font-size:17px;padding:0 7px}
   <span class="notice">법제처 법령자료 기준이며, 법률 자문이 아닙니다.</span>
   <div class="tools">
     <a class="ask" id="to-ops" href="ops" hidden>운영 현황</a>
+    <a class="ask" id="to-login" href="login" hidden>로그인</a>
+    <a class="ask" id="to-signup" href="signup" hidden>회원가입</a>
+    <a class="ask" id="to-account" href="account" hidden></a>
     <button type="button" class="ask" id="logout" hidden>로그아웃</button>
     <button type="button" class="ask" id="ask">문의/개선</button>
     <button type="button" class="ask" id="install">앱 설치</button>
@@ -156,15 +158,6 @@ td .chip{font-size:17px;padding:0 7px}
     <h2 id="how-title">앱 설치</h2>
     <p id="how-text"></p>
     <div class="acts"><button class="go">확인</button></div>
-  </form>
-</dialog>
-<dialog id="login" aria-labelledby="login-title">
-  <form id="login-form">
-    <h2 id="login-title">관리자 로그인</h2>
-    <label>아이디<input id="login-id" autocomplete="username" autocapitalize="none" required maxlength="100"></label>
-    <label>비밀번호<input id="login-pw" type="password" autocomplete="current-password" required maxlength="200"></label>
-    <p class="error" id="login-error" role="alert" hidden></p>
-    <div class="acts"><button type="button" id="login-close">닫기</button><button class="go" id="login-go">로그인</button></div>
   </form>
 </dialog>
 <dialog id="feedback" aria-labelledby="fb-title">
@@ -252,7 +245,6 @@ td .chip{font-size:17px;padding:0 7px}
     </div>
   </section>
   <section id="eval" hidden></section>
-  <footer><button type="button" id="to-login">관리자 로그인</button></footer>
 </main>
 <script>
 const $ = s => document.querySelector(s);
@@ -260,7 +252,7 @@ const BLANK = $("#clauses").innerHTML;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON = {위법:"✕",주의:"!",적정:"✓","판단 보류":"?"};
 const chip = v => `<span class="chip v-${esc(v)}"><span aria-hidden="true">${ICON[v] ?? "…"}</span>${esc(v)}</span>`;
-let info = {needs_code:true,samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "", admin = false, folded = false;
+let info = {needs_code:true,samples:[],articles:{},limits:{chars:6000}}, picked = null, view = null, running = false, wantsCode = false, mine = "", admin = false, member = null, folded = false;
 try { folded = localStorage.getItem("lease-fold") === "1"; } catch {}
 
 function tab(name){
@@ -275,23 +267,11 @@ document.querySelector("nav").onclick = e => e.target.dataset.tab && tab(e.targe
 function layout(){
   $("#graph").hidden = !admin || folded; $("#fold-bar").hidden = !admin; $("#progress").hidden = !admin && !view;
   $("#fold").textContent = folded ? "보기" : "숨기기"; $("#fold").setAttribute("aria-expanded", !folded);
-  $("#to-ops").hidden = $("#logout").hidden = !admin; $("#to-login").hidden = admin; $("#code-box").hidden = admin || !info.needs_code; $("#free").hidden = info.needs_code; $("#no-code").hidden = !info.needs_code;
+  $("#to-ops").hidden = !admin; $("#logout").hidden = !admin && !member; $("#to-login").hidden = $("#to-signup").hidden = admin || !!member; $("#to-account").hidden = !member; $("#to-account").textContent = member ? `${member.id} 님` : ""; $("#code-box").hidden = admin || !info.needs_code; $("#free").hidden = info.needs_code; $("#no-code").hidden = !info.needs_code;
 }
 $("#fold").onclick = () => { folded = !folded; try { localStorage.setItem("lease-fold", folded ? "1" : "0"); } catch {} layout(); };
-$("#to-login").onclick = () => { $("#login-error").hidden = true; $("#login").showModal(); $("#login-id").focus(); };
-$("#login-close").onclick = () => $("#login").close();
-$("#login-form").onsubmit = async e => {
-  e.preventDefault(); $("#login-go").disabled = true; $("#login-error").hidden = true;
-  try {
-    const res = await fetch("api/admin/login", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({id:$("#login-id").value, password:$("#login-pw").value})});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "로그인하지 못했습니다.");
-    $("#login-form").reset(); $("#login").close(); admin = true; wantsCode = false; fail(""); layout(); refresh(); scrollTo(0, 0);
-  } catch (err) { $("#login-error").textContent = err instanceof TypeError ? "서버에 연결하지 못했습니다." : err.message; $("#login-error").hidden = false; }
-  finally { $("#login-go").disabled = false; }
-};
 $("#logout").onclick = async () => {
-  try { const res = await fetch("api/admin/logout", {method:"POST"}); if (!res.ok) throw 0; admin = false; layout(); refresh(); }
+  try { const res = await fetch("api/logout", {method:"POST"}); if (!res.ok) throw 0; admin = false; member = null; layout(); refresh(); }
   catch { fail("로그아웃하지 못했습니다. 다시 시도해 주세요."); }
 };
 
@@ -527,7 +507,7 @@ async function showEval(){
     $("#m-openai").textContent = info.models.openai; $("#m-claude").textContent = info.models.claude;
     $("#samples").innerHTML = info.samples.map(s => `<button type="button" data-id="${s.id}">${esc(s.title)}</button>`).join("");
   } catch { fail("예시를 불러오지 못했습니다. 새로 고쳐 주세요."); }
-  try { admin = (await (await fetch("api/admin")).json()).admin === true; } catch {}
+  try { const me = await (await fetch("api/me")).json(); admin = me.admin === true; member = me.member ?? null; } catch {}
   layout(); refresh(); if (location.hash === "#eval") tab("eval");
 })();
 </script>
