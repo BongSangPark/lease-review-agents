@@ -1,4 +1,4 @@
-"""문의를 받을 메일을 등록한다. 서버에서 직접 실행하고 비밀번호를 입력한다(화면에 보이지 않음).
+"""문의를 받고 비밀번호 확인번호를 보낼 메일을 등록한다. 서버에서 직접 실행하고 비밀번호를 입력한다(화면에 보이지 않음).
 
 sudo /opt/lease-review/venv/bin/python -B /opt/lease-review/app/deploy/set_mail.py
 """
@@ -19,6 +19,7 @@ ENV = Path("/etc/lease-review.env")
 def main() -> None:
     if os.geteuid():
         sys.exit("sudo로 실행해 주세요.")
+    print("이 주소로 문의를 받고, 회원에게 비밀번호 확인번호를 보냅니다. 보낸 사람으로 이 주소가 회원에게 보입니다.")
     address = input("메일을 보내고 받을 네이버 메일 주소: ").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]+@naver\.com", address):
         sys.exit("아이디@naver.com 형식으로 입력해 주세요. 저장하지 않았습니다.")

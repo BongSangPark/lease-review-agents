@@ -29,7 +29,7 @@ main{max-width:480px;margin:0 auto;padding:28px 16px 64px}
 h1{font-size:27px;line-height:1.35;letter-spacing:-.02em;margin:0}
 .hello p{margin:2px 0 0;color:var(--ink2);font-size:17px}
 .inside{padding:22px 24px 26px}
-#account form{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
+#account form,#reset{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
 h2{font-size:20px;margin:0 0 6px}
 label{display:block;font-weight:700;font-size:17px}
 input:not([type=checkbox]){display:block;width:100%;border:1px solid var(--field);border-radius:12px;padding:10px 12px;margin-top:4px;background:var(--surface);font-weight:400;font-size:18px}
@@ -50,14 +50,15 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
 .done{color:var(--good);font-weight:700;margin:12px 0 0}
 .other{text-align:center;margin:18px 0 0}
 .other a{color:var(--link);font-weight:700}
-.facts{margin:0 0 18px}
+.facts{margin:0 0 18px;white-space:pre-line}
+.note{text-align:center;margin:18px 0 0}
 </style>
 </head>
 <body>
-<header><b>전월세 계약서 검토</b><a href="./">계약서 검토로 돌아가기</a></header>
+<header><b>전월세 계약서 검토</b><a href="./" id="back" hidden>계약서 검토로 돌아가기</a></header>
 <main>
   <section class="card" id="login" hidden>
-    <div class="hello"><img src="guide-a.webp" width="560" height="560" alt=""><div><h1>로그인</h1><p>다시 오셨네요, 반가워요.</p></div></div>
+    <div class="hello"><img src="guide-a.webp" width="560" height="560" alt=""><div><h1>로그인</h1><p>로그인하면 계약서를 검토할 수 있어요.</p></div></div>
     <div class="inside">
       <form data-to="api/login">
         <label>아이디<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="100"></label><p class="tip"></p>
@@ -67,32 +68,57 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
         <p class="error" role="alert" hidden></p>
       </form>
       <p class="other">아직 회원이 아니신가요? <a href="signup">회원가입</a></p>
+      <p class="other"><a href="forgot">비밀번호를 잊으셨나요?</a></p>
+      <p class="tip note">법제처 법령자료 기준이며, 법률 자문이 아닙니다.</p>
     </div>
   </section>
 
   <section class="card" id="signup" hidden>
-    <div class="hello"><img src="guide-b.webp" width="560" height="560" alt=""><div><h1>회원가입</h1><p>아이디와 비밀번호만 있으면 돼요.</p></div></div>
+    <div class="hello"><img src="guide-b.webp" width="560" height="560" alt=""><div><h1>회원가입</h1><p>가입하면 무료로 검토할 수 있어요.</p></div></div>
     <div class="inside">
       <form data-to="api/signup">
         <label>아이디<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="4" maxlength="20" pattern="[A-Za-z0-9_\-]{4,20}" title="영문, 숫자, 밑줄(_), 붙임표(-)로 4~20자" aria-describedby="id-tip"></label>
         <p class="tip" id="id-tip">영문, 숫자, 밑줄(_), 붙임표(-)로 4~20자. 이름이나 전화번호는 넣지 마세요.</p>
+        <label>메일 주소<input name="email" type="email" autocomplete="email" required maxlength="100" placeholder="name@example.com" aria-describedby="mail-tip"></label>
+        <p class="tip" id="mail-tip">메일은 비밀번호 찾을 때 필요합니다.</p>
         <label>비밀번호<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" aria-describedby="pw-tip"></label>
-        <p class="tip" id="pw-tip">8자 이상. 잊으면 찾아 드릴 수 없으니 잘 보관해 주세요.</p>
+        <p class="tip" id="pw-tip">8자 이상. 아이디는 넣지 마세요.</p>
         <label>비밀번호 확인<input name="again" type="password" autocomplete="new-password" required maxlength="200" aria-describedby="same"></label>
         <p class="tip" id="same" role="status"></p>
         <label class="show"><input type="checkbox" data-show>비밀번호 보기</label>
         <div class="kept"><b>개인정보 수집 안내</b><ul>
-          <li>모으는 것: 아이디, 비밀번호(알아볼 수 없게 바꾼 값), 가입 시각</li>
-          <li>쓰는 곳: 회원 확인과 로그인 유지</li>
+          <li>모으는 것: 아이디, 메일 주소, 비밀번호(알아볼 수 없게 바꾼 값), 가입 시각</li>
+          <li>쓰는 곳: 회원 확인, 로그인 유지, 비밀번호 찾기</li>
           <li>보관 기간: 탈퇴할 때까지. 탈퇴하면 바로 지웁니다.</li>
           <li>접속 주소는 반복 시도를 막는 데만 쓰고 저장하지 않습니다.</li>
-          <li>동의하지 않아도 됩니다. 가입할 수는 없지만, 계약서 검토는 가입 없이도 이용할 수 있습니다.</li>
+          <li>동의하지 않을 수 있지만, 그러면 가입할 수 없어 계약서 검토를 이용하지 못합니다.</li>
         </ul></div>
         <label class="agree"><input type="checkbox" name="agree" required><span>만 14세 이상이며, 개인정보 수집에 동의합니다. (필수)</span></label>
         <button class="go">가입하기</button>
         <p class="error" role="alert" hidden></p>
       </form>
       <p class="other">이미 회원이신가요? <a href="login">로그인</a></p>
+    </div>
+  </section>
+
+  <section class="card" id="forgot" hidden>
+    <div class="hello"><img src="guide-b.webp" width="560" height="560" alt=""><div><h1>비밀번호 찾기</h1><p>메일로 확인번호를 보내 드려요.</p></div></div>
+    <div class="inside">
+      <form data-to="api/forgot">
+        <label>아이디<input name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="100"></label><p class="tip"></p>
+        <label>가입할 때 적은 메일 주소<input name="email" type="email" autocomplete="email" required maxlength="100"></label><p class="tip"></p>
+        <button class="go">확인번호 받기</button>
+        <p class="error" role="alert" hidden></p><p class="done" role="status" hidden>아이디와 메일이 맞으면 확인번호를 보냈습니다. 몇 분 안에 오지 않으면 스팸함과 적은 내용을 확인해 주세요.</p>
+      </form>
+      <form data-to="api/reset" id="reset" hidden>
+        <input name="id" autocomplete="username" hidden>
+        <label>확인번호 6자리<input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="\s*[0-9]{6}\s*" title="숫자 6자리"></label><p class="tip">10분 안에 적어 주세요.</p>
+        <label>새 비밀번호<input name="new" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label><p class="tip">8자 이상. 아이디는 넣지 마세요.</p>
+        <label>새 비밀번호 확인<input name="again" type="password" autocomplete="new-password" required maxlength="200"></label><p class="tip" role="status"></p>
+        <button class="go">비밀번호 바꾸고 로그인</button>
+        <p class="error" role="alert" hidden></p>
+      </form>
+      <p class="other"><a href="login">로그인으로 돌아가기</a></p>
     </div>
   </section>
 
@@ -114,7 +140,7 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
       </form>
       <form data-to="api/account/delete">
         <h2>회원 탈퇴</h2>
-        <p class="tip">아이디와 비밀번호를 바로 지우며 되돌릴 수 없습니다.</p>
+        <p class="tip">아이디, 메일 주소, 비밀번호를 바로 지우며 되돌릴 수 없습니다.</p>
         <label>비밀번호<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><p class="tip"></p>
         <button class="plain bad">탈퇴하기</button>
         <p class="error" role="alert" hidden></p>
@@ -152,18 +178,20 @@ for (const form of document.forms) {
     if (again && !compare()) return again.focus();
     if (form.dataset.to.endsWith("delete") && !confirm("정말 탈퇴할까요? 되돌릴 수 없습니다.")) return;
     const button = form.querySelector("button"), body = {};
-    for (const name of ["id", "password", "new"]) if (form.elements[name]) body[name] = form.elements[name].value;
+    for (const name of ["id", "email", "password", "new", "code"]) if (form.elements[name]) body[name] = form.elements[name].value;
     if (form.elements.agree) body.agree = form.elements.agree.checked;
     button.disabled = true; show(error, "");
     try {
       await send(form.dataset.to, body);
       if (!done) return location.replace("./");
-      form.reset(); compare(); done.hidden = false;
+      done.hidden = false;
+      if (page === "forgot") { const next = $("#reset"); next.elements.id.value = body.id; next.hidden = false; next.elements.code.focus(); }
+      else { form.reset(); compare(); }
     } catch (failure) { show(error, failure.message); }
     button.disabled = false;
   };
 }
-$("#logout").onclick = async () => { try { await send("api/logout"); location.replace("./"); } catch (failure) { show($("#logout-error"), failure.message); } };
+$("#logout").onclick = async () => { try { await send("api/logout"); location.replace("login"); } catch (failure) { show($("#logout-error"), failure.message); } };
 
 (async () => {
   let me = {};
@@ -171,7 +199,8 @@ $("#logout").onclick = async () => { try { await send("api/logout"); location.re
   if (page === "account") {
     if (!me.member) return location.replace(me.admin ? "./" : "login");
     $("#who").textContent = `${me.member.id} 님, 안녕하세요.`;
-    $("#facts").textContent = `가입한 날: ${new Date(me.member.joined * 1000).toLocaleDateString("ko-KR", {year: "numeric", month: "long", day: "numeric"})}`;
+    $("#back").hidden = false;
+    $("#facts").textContent = `메일: ${me.member.email || "없음"}\n가입한 날: ${new Date(me.member.joined * 1000).toLocaleDateString("ko-KR", {year: "numeric", month: "long", day: "numeric"})}`;
     for (const user of document.querySelectorAll(".user")) user.value = me.member.id;
   } else if (me.member || me.admin) return location.replace("./");
   section.hidden = false;

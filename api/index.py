@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import anyio  # noqa: E402
-from fastapi import FastAPI, HTTPException, Query, Request, Response  # noqa: E402
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from agents import admin, documents, feedback, guard, lawcheck, members, metrics, release  # noqa: E402
@@ -79,6 +79,7 @@ class LoginRequest(BaseModel):
 
 
 class SignupRequest(LoginRequest):
+    email: str = Field(default="", max_length=300)
     agree: bool = False
 
 
@@ -87,6 +88,17 @@ class PasswordRequest(BaseModel):
 
 
 class NewPasswordRequest(PasswordRequest):
+    new: str = Field(max_length=200)
+
+
+class ForgotRequest(BaseModel):
+    id: str = Field(max_length=100)
+    email: str = Field(max_length=300)
+
+
+class ResetRequest(BaseModel):
+    id: str = Field(max_length=100)
+    code: str = Field(max_length=20)
     new: str = Field(max_length=200)
 
 
@@ -146,7 +158,19 @@ def _member(request: Request) -> dict | None:
     return members.current(request.cookies.get(members.COOKIE, ""))
 
 
-def _signed_in(request: Request) -> str:
+def signed_in(request: Request) -> bool:
+    return _is_admin(request) or bool(_member(request))
+
+
+def _need_login(ok: bool = Depends(signed_in)) -> None:
+    if not ok:
+        raise HTTPException(401, "로그인해 주세요.")
+
+
+MEMBERS_ONLY = [Depends(_need_login)]  # 화면만 막으면 주소를 직접 불러 우회할 수 있다
+
+
+def _member_id(request: Request) -> str:
     if member := _member(request):
         return member["id"]
     raise HTTPException(401, "로그인해 주세요.")
@@ -162,7 +186,7 @@ def me(request: Request) -> dict:
 def signup(given: SignupRequest, request: Request, response: Response) -> dict:
     if not given.agree:
         raise HTTPException(422, "개인정보 수집에 동의해야 가입할 수 있습니다.")
-    _keep(response, members.COOKIE, members.signup(given.id, given.password, _address(request)), members.SESSION)
+    _keep(response, members.COOKIE, members.signup(given.id, given.email, given.password, _address(request)), members.SESSION)
     _forget(response, admin.COOKIE)
     return {"ok": True}
 
@@ -188,16 +212,30 @@ def logout(request: Request, response: Response) -> dict:
     return {"ok": True}
 
 
+@app.post("/api/forgot")
+def forgot(given: ForgotRequest, request: Request, later: BackgroundTasks) -> dict:
+    if message := members.forgot(given.id, given.email, _address(request)):
+        later.add_task(members.post, message)
+    return {"ok": True}
+
+
+@app.post("/api/reset")
+def reset(given: ResetRequest, response: Response) -> dict:
+    _keep(response, members.COOKIE, members.reset(given.id, given.code, given.new), members.SESSION)
+    _forget(response, admin.COOKIE)
+    return {"ok": True}
+
+
 @app.post("/api/account/password")
 def change_password(given: NewPasswordRequest, request: Request, response: Response) -> dict:
-    token = members.change_password(_signed_in(request), given.password, given.new, _address(request))
+    token = members.change_password(_member_id(request), given.password, given.new, _address(request))
     _keep(response, members.COOKIE, token, members.SESSION)
     return {"ok": True}
 
 
 @app.post("/api/account/delete")
 def leave(given: PasswordRequest, request: Request, response: Response) -> dict:
-    members.leave(_signed_in(request), given.password, _address(request))
+    members.leave(_member_id(request), given.password, _address(request))
     _forget(response, members.COOKIE)
     return {"ok": True}
 
@@ -229,7 +267,7 @@ def health() -> dict:
     return {"ok": True, "version": VERSION}
 
 
-@app.get("/api/samples")
+@app.get("/api/samples", dependencies=MEMBERS_ONLY)
 def samples() -> dict:
     return {
         "needs_code": not guard.free(),
@@ -241,7 +279,7 @@ def samples() -> dict:
     }
 
 
-@app.get("/api/recorded/{sample_id}")
+@app.get("/api/recorded/{sample_id}", dependencies=MEMBERS_ONLY)
 def recorded(sample_id: str) -> dict:
     path = DATA / "recorded" / f"{sample_id}.json"
     if not re.fullmatch(r"[a-z]+", sample_id) or not path.is_file():
@@ -249,7 +287,7 @@ def recorded(sample_id: str) -> dict:
     return _read(path)
 
 
-@app.get("/api/eval")
+@app.get("/api/eval", dependencies=MEMBERS_ONLY)
 def evaluation() -> dict:
     path = DATA / "eval_result.json"
     if not path.is_file():
@@ -258,7 +296,7 @@ def evaluation() -> dict:
     return {**_read(path), "before": _read(before)["summary"] if before.is_file() else None}
 
 
-@app.post("/api/review")
+@app.post("/api/review", dependencies=MEMBERS_ONLY)
 def review(request: ReviewRequest, http: Request) -> StreamingResponse:
     _check_code(http, request.code)
     try:
@@ -298,7 +336,7 @@ def _read_files(files) -> dict:
     return result
 
 
-@app.post("/api/extract")
+@app.post("/api/extract", dependencies=MEMBERS_ONLY)
 async def extract(request: Request) -> dict:
     """PDF나 사진에서 조항을 읽는다. 본문을 받기 전에 접속 코드부터 확인한다."""
     _check_code(request, unquote(request.headers.get("x-demo-code", "")))
@@ -381,12 +419,15 @@ def operations_page() -> FileResponse:
 @app.get("/login")
 @app.get("/signup")
 @app.get("/account")
+@app.get("/forgot")
 def member_page() -> FileResponse:
     return FileResponse(ROOT / "public" / "member.html", headers=FRESH)
 
 
 @app.get("/")
-def home() -> FileResponse:
+def home(ok: bool = Depends(signed_in)) -> Response:
+    if not ok:
+        return RedirectResponse("login", 303, headers=FRESH)
     return FileResponse(ROOT / "public" / "index.html", headers=FRESH)
 
 

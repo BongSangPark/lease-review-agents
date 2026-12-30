@@ -1,5 +1,10 @@
 import pytest
 
+import api.index as server
+
+# 회원 기능이 아닌 테스트는 로그인한 상태로 본다. 로그인 여부는 test_members.py가 확인한다
+server.app.dependency_overrides[server.signed_in] = lambda: True
+
 
 @pytest.fixture(autouse=True)
 def metrics_db(monkeypatch, tmp_path):

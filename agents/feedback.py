@@ -14,6 +14,7 @@ from email.message import EmailMessage
 
 MIN_CHARS, MAX_CHARS, MAX_CONTACT = 5, 1000, 100
 WINDOW, PER_ADDRESS, PER_DAY = 600, 5, 50
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 SEOUL = timezone(timedelta(hours=9))
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def _channels() -> list:
     found = []
     if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
         found.append(telegram)
-    if os.getenv("MAIL_ADDRESS") and os.getenv("MAIL_PASSWORD"):
+    if mail_ready():
         found.append(mail)
     return found
 
@@ -65,11 +66,19 @@ def mail(text: str, contact: str, when: str) -> None:
     message = EmailMessage()
     message["From"] = message["To"] = owner
     message["Subject"] = "[계약서 문의] " + " ".join(text.split())[:50]
-    if re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", contact):
+    if EMAIL.fullmatch(contact):
         message["Reply-To"] = contact
     message.set_content(f"{text}\n\n연락처: {contact or '적지 않음'}\n{when}\n")
+    deliver(message)
+
+
+def mail_ready() -> bool:
+    return bool(os.getenv("MAIL_ADDRESS") and os.getenv("MAIL_PASSWORD"))
+
+
+def deliver(message: EmailMessage) -> None:
     with smtplib.SMTP_SSL(os.getenv("MAIL_HOST") or "smtp.naver.com", 465, timeout=10) as server:
-        server.login(owner, os.environ["MAIL_PASSWORD"])
+        server.login(os.environ["MAIL_ADDRESS"], os.environ["MAIL_PASSWORD"])
         server.send_message(message)
 
 
