@@ -35,8 +35,8 @@ def client():
     return TestClient(server.app)
 
 
-def signup(client, name="minsu01", password=PASSWORD, agree=True, address="1.1.1.1", email=EMAIL):
-    return client.post("/api/signup", json={"id": name, "email": email, "password": password, "agree": agree}, headers={"x-real-ip": address})
+def signup(client, name="minsu01", password=PASSWORD, agree=True, address="1.1.1.1", email=EMAIL, adult=True):
+    return client.post("/api/signup", json={"id": name, "email": email, "password": password, "agree": agree, "adult": adult}, headers={"x-real-ip": address})
 
 
 def login(client, name="minsu01", password=PASSWORD, address="1.1.1.1"):
@@ -93,6 +93,12 @@ def test_weak_passwords(client, password):
 def test_signup_needs_consent(client):
     response = signup(client, agree=False)
     assert response.status_code == 422 and "동의" in response.json()["detail"]
+    assert me(client)["member"] is None
+
+
+def test_signup_needs_the_age(client):
+    response = signup(client, adult=False)
+    assert response.status_code == 422 and "만 14세" in response.json()["detail"]
     assert me(client)["member"] is None
 
 

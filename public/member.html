@@ -54,6 +54,7 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
 .other a{color:var(--link);font-weight:700}
 .facts{margin:0 0 18px;white-space:pre-line}
 .note{text-align:center;margin:18px 0 0}
+.legal{text-align:center;margin:20px 0 0;font-size:16px}.legal a,.kept a{color:var(--link);font-weight:700}
 @media (max-width:760px){header{grid-template-columns:minmax(0,1fr);justify-items:center;padding:14px 16px}header a{grid-column:1;justify-self:center}}
 </style>
 </head>
@@ -93,10 +94,11 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
           <li>모으는 것: 아이디, 메일 주소, 비밀번호(알아볼 수 없게 바꾼 값), 가입 시각</li>
           <li>쓰는 곳: 회원 확인, 로그인 유지, 비밀번호 찾기</li>
           <li>보관 기간: 탈퇴할 때까지. 탈퇴하면 바로 지웁니다.</li>
-          <li>접속 주소는 반복 시도를 막는 데만 쓰고 저장하지 않습니다.</li>
+          <li>접속 주소는 반복 시도를 막는 데 잠시 쓰고 회원 정보로 저장하지 않습니다.</li>
           <li>동의하지 않을 수 있지만, 그러면 가입할 수 없어 계약서 검토를 이용하지 못합니다.</li>
-        </ul></div>
-        <label class="agree"><input type="checkbox" name="agree" required><span>만 14세 이상이며, 개인정보 수집에 동의합니다. (필수)</span></label>
+        </ul><a href="privacy" target="_blank" rel="noopener">개인정보 처리방침 전체 보기</a></div>
+        <label class="agree"><input type="checkbox" name="adult" required><span>만 14세 이상입니다. (필수)</span></label>
+        <label class="agree"><input type="checkbox" name="agree" required><span>개인정보 수집과 이용에 동의합니다. (필수)</span></label>
         <button class="go">가입하기</button>
         <p class="error" role="alert" hidden></p>
       </form>
@@ -150,6 +152,7 @@ input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(
       </form>
     </div>
   </section>
+  <p class="legal"><a href="privacy">개인정보 처리방침</a></p>
 </main>
 <script>
 "use strict";
@@ -185,7 +188,7 @@ for (const form of document.forms) {
     if (form.dataset.to.endsWith("delete") && !confirm("정말 탈퇴할까요? 되돌릴 수 없습니다.")) return;
     const button = form.querySelector("button"), body = {};
     for (const name of ["id", "email", "password", "new", "code"]) if (form.elements[name]) body[name] = form.elements[name].value;
-    if (form.elements.agree) body.agree = form.elements.agree.checked;
+    for (const name of ["adult", "agree"]) if (form.elements[name]) body[name] = form.elements[name].checked;
     button.disabled = true; show(error, "");
     try {
       await send(form.dataset.to, body);

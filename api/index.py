@@ -1,6 +1,7 @@
 """Vercel Python 함수 진입점(FastAPI). 로컬: uvicorn api.index:app"""
 
 import hmac
+import html
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 import anyio  # noqa: E402
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from agents import admin, documents, feedback, guard, lawcheck, members, metrics, release  # noqa: E402
@@ -81,6 +82,7 @@ class LoginRequest(BaseModel):
 
 class SignupRequest(LoginRequest):
     email: str = Field(default="", max_length=300)
+    adult: bool = False  # 만 14세 이상
     agree: bool = False
 
 
@@ -197,6 +199,8 @@ def visit(request: Request, response: Response) -> dict:
 
 @app.post("/api/signup")
 def signup(given: SignupRequest, request: Request, response: Response) -> dict:
+    if not given.adult:
+        raise HTTPException(422, "만 14세 이상만 가입할 수 있습니다.")
     if not given.agree:
         raise HTTPException(422, "개인정보 수집에 동의해야 가입할 수 있습니다.")
     _keep(response, members.COOKIE, members.signup(given.id, given.email, given.password, _address(request)), members.SESSION)
@@ -435,6 +439,15 @@ def operations_page() -> FileResponse:
 @app.get("/forgot")
 def member_page() -> FileResponse:
     return FileResponse(ROOT / "public" / "member.html", headers=FRESH)
+
+
+@app.get("/privacy")
+def privacy_page() -> HTMLResponse:
+    """책임자 연락처는 공개 저장소에 남지 않게 서버 설정에서 읽는다."""
+    page = (ROOT / "public" / "privacy.html").read_text(encoding="utf-8")
+    page = page.replace("{{책임자}}", html.escape(os.getenv("PRIVACY_OFFICER") or "운영자"))
+    page = page.replace("{{연락처}}", html.escape(os.getenv("PRIVACY_CONTACT") or "로그인한 뒤 화면의 문의/개선"))
+    return HTMLResponse(page, headers=FRESH)
 
 
 @app.get("/")
