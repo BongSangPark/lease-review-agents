@@ -85,7 +85,7 @@ LangChain 1.x로 두 모델을 `ChatPromptTemplate | model.with_structured_outpu
 
 ## 파일 구성
 
-위치 `C:\AI심화-15\2026-12-26\lease-review-agents`
+위치 `C:\AI심화-15\lease-review\2026-12-26\lease-review-agents`
 
 ```
 api/index.py          FastAPI: /api/review(SSE), /api/samples, /api/eval
